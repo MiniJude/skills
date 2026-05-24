@@ -9,6 +9,7 @@ This repository keeps only reusable personal skills. Project-specific memory, po
 | Skill | Description |
 | --- | --- |
 | [`cloud-codex-installer`](skills/cloud-codex-installer) | Interactively installs and verifies Codex on a cloud server. |
+| [`container-build-guard`](skills/container-build-guard) | Preflights Docker/Podman image builds, checks registry and package-network risks, wraps long builds with controlled logs, and verifies container startup failures. |
 | [`frontend-design-preferences`](skills/frontend-design-preferences) | Personal frontend UI/UX preferences for components, loading states, responsive layouts, and interaction consistency. |
 | [`technical-writing-style`](skills/technical-writing-style) | Personal technical blog writing style for practical, evidence-driven, outcome-focused engineering articles. |
 
@@ -36,6 +37,12 @@ Install frontend UI preferences:
 
 ```bash
 pnpx skills add MiniJude/skills --skill frontend-design-preferences -g -a codex --copy -y
+```
+
+Install container build guard:
+
+```bash
+pnpx skills add MiniJude/skills --skill container-build-guard -g -a codex --copy -y
 ```
 
 Install technical writing style:
