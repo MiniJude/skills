@@ -14,7 +14,7 @@ Use this skill to keep container image builds from wasting time or flooding cont
 ## Workflow
 
 1. Identify the intended build command if the user gave one. Otherwise scan the repository for `Dockerfile*`, `Containerfile*`, `docker-compose*.yml`, `compose*.yaml`, CI files, `Makefile`, and package manifests.
-2. Run the bundled preflight script from the repository root. Prefer `--docker-probe` when Docker is available; it checks image manifests from the Docker daemon's network path without pulling layers.
+2. Run the bundled preflight script from the repository root. Prefer `--docker-probe` when Docker is available; it checks image manifests from the Docker daemon's network path without pulling layers. If Docker Hub host probes fail but the daemon may have registry mirrors, add `--docker-pull-probe` with a small limit to verify the actual daemon pull path. If package mirrors are configured, add `--artifact-probe` to test a small generic sample of real package artifact URLs discovered from manifests/lockfiles.
 
 ```bash
 python /path/to/container-build-guard/scripts/preflight.py . --docker-probe
@@ -23,10 +23,10 @@ python /path/to/container-build-guard/scripts/preflight.py . --docker-probe
 On Windows PowerShell:
 
 ```powershell
-python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --docker-probe
+python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --docker-probe --docker-pull-probe --artifact-probe
 ```
 
-3. Read the report before building. Treat `BLOCKER` entries as likely build failures. Treat `WARN` entries as places where static analysis cannot prove success, especially dynamic `curl | sh`, private registries, or package managers hidden in shell scripts.
+3. Read the report before building. Treat `BLOCKER` entries as likely build failures. Treat `WARN` entries as places where static analysis cannot prove success, especially dynamic `curl | sh`, private registries, package managers hidden in shell scripts, or a host/daemon network mismatch.
 4. If the user wants JSON for CI or automation, rerun with `--json`.
 5. Only proceed to `docker build`, `docker compose build`, `docker compose up --build`, `podman build`, or CI build commands after explaining any blockers and the recommended network, proxy, or mirror configuration.
 6. For long builds, use the foreground logging pattern from the Build Execution section rather than fixed sleep polling.
@@ -43,13 +43,25 @@ Check these categories:
 - Browser and binary installers: Playwright, Puppeteer, Selenium drivers, Chromium, GitHub releases, `curl`, `wget`, and `git clone`.
 - Proxy and trust basics: `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, Docker daemon reachability, DNS resolution, TCP 443/80, and TLS/HTTPS behavior.
 
-The script performs static discovery and lightweight probes only. It does not run a real image build and should not download large artifacts. With `--docker-probe`, it runs `docker manifest inspect` for discovered images; this is still lightweight, but it uses the Docker daemon's registry path rather than only the host shell's network.
+The script performs static discovery and lightweight probes only. It does not run a real image build. With `--docker-probe`, it runs `docker manifest inspect` for discovered images; this is still lightweight, but some Docker clients do not apply registry mirrors to manifest inspection the same way as image pulls. With `--docker-pull-probe`, it pulls a small sample of discovered Docker Hub images through the daemon; use this when host probes to `registry-1.docker.io` or `auth.docker.io` fail but Docker Desktop/daemon mirrors may make builds work. Keep the limit small unless the user explicitly wants stronger coverage.
 
 It also checks for common static blockers that often fail late:
 
 - CRLF shebangs in shell scripts referenced by Dockerfiles, which can produce `exec ... no such file or directory` in Linux containers.
 - Python package index flags such as `-i`, `--index-url`, and `--default-index`, with warnings that mirrors can return 200 for `/simple` but 403 for wheel artifacts.
+- Missing Dockerfile `COPY`/`ADD` sources inside the build context.
 - Dynamic downloads (`curl`, `wget`, `git clone`, pipe-to-shell) that can hide extra network dependencies from static discovery.
+
+When `--artifact-probe` is enabled, the script chooses a generic sample of dependency names from `requirements*.txt`, `pyproject.toml`, and `uv.lock`, then checks artifact links from configured non-default Python indexes. Do not hardcode project-specific package names into the skill; let manifests and lockfiles drive the sample.
+
+## Preflight Decision Guidance
+
+- If Docker Hub host probes fail but `--docker-pull-probe` succeeds, treat the host probe as a warning about network asymmetry rather than an automatic build blocker. Report that the daemon mirror/cache path was verified.
+- If an unqualified compose `image:` such as `my-service` fails a pull probe, first decide whether it is meant to be a locally built tag before treating it as a registry failure.
+- If package index endpoint probes pass but artifact probes fail, fix the package source before building: choose a working mirror, use the official index, configure `pip.conf`/`UV_INDEX_URL`, or pass build args if the Dockerfile supports them.
+- Prefer daemon-level registry mirrors for Docker Hub image pulls instead of rewriting `FROM node:...` or `image: postgres:...` to mirror domains. Direct image rewrites can break digests, provenance, auth, or compose semantics.
+- For apt/apk/pip/npm mirrors, prefer the repository's existing build args or config files when available. Patch Dockerfiles only when the mirror is hardcoded and the user has asked you to fix the build.
+- Keep fixes generic and explain the class of problem. Avoid adding project-specific package names, image names, or local paths to this skill.
 
 ## Build Execution
 
@@ -57,7 +69,7 @@ Use this pattern when the user asks Codex to actually build an image after prefl
 
 - Keep the build process in the foreground so Codex regains control immediately when it exits.
 - Set the shell command timeout long enough for the build to finish naturally.
-- Add `--progress=plain` to Docker/Compose builds when supported so logs are line-oriented and useful.
+- Add plain progress to Docker builds when supported so logs are line-oriented and useful: `docker build --progress=plain ...` or `docker compose --progress plain build ...`.
 - Write complete logs to a temp file, but return only the final 80-200 lines to Codex.
 - Preserve the original exit code so success and failure are both handled correctly.
 
@@ -86,7 +98,7 @@ Avoid backgrounding the build and then using fixed sleeps such as `Start-Sleep -
 The preflight script can generate wrapper snippets without executing the build:
 
 ```powershell
-python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --build-command "docker compose build --progress=plain"
+python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --build-command "docker compose build"
 ```
 
 For compose commands with global options, pass the command exactly as intended:

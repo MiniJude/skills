@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import html
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import ssl
@@ -91,6 +93,37 @@ class DockerManifestResult:
     image: str
     source: str = ""
     ok: bool = False
+    error: str = ""
+    elapsed_ms: int = 0
+
+
+@dataclass
+class DockerPullResult:
+    image: str
+    source: str = ""
+    ok: bool = False
+    error: str = ""
+    local_only_uncertain: bool = False
+    elapsed_ms: int = 0
+
+
+@dataclass
+class ArtifactTarget:
+    ecosystem: str
+    base_url: str
+    package: str
+    source: str
+
+
+@dataclass
+class ArtifactProbeResult:
+    ecosystem: str
+    base_url: str
+    package: str
+    source: str = ""
+    artifact_url: str = ""
+    ok: bool = False
+    status: int | None = None
     error: str = ""
     elapsed_ms: int = 0
 
@@ -243,6 +276,12 @@ URL_RE = re.compile(r"https?://[^\s'\"<>\\)\|]+")
 FROM_RE = re.compile(r"^\s*FROM\s+(?:--platform=\S+\s+)?([^\s]+)", re.IGNORECASE)
 IMAGE_RE = re.compile(r"^\s*image:\s*([^\s#]+)", re.IGNORECASE)
 PY_INDEX_RE = re.compile(r"(?:--index-url|--extra-index-url|--default-index|-i)\s+([^\s\\]+)")
+COPY_RE = re.compile(r"^\s*(?:COPY|ADD)\s+(.*)$", re.IGNORECASE)
+PY_PACKAGE_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*")
+PY_INDEX_DEFAULTS = (
+    "https://pypi.org/simple/",
+    "https://pypi.python.org/simple/",
+)
 
 
 def clean_image_ref(image: str) -> str:
@@ -254,6 +293,14 @@ def clean_image_ref(image: str) -> str:
 
 def is_dynamic_ref(value: str) -> bool:
     return not value or value.startswith("${") or "{" in value or "}" in value or "$" in value
+
+
+def normalize_package_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def is_default_python_index(index_url: str) -> bool:
+    return index_url.rstrip("/") in {url.rstrip("/") for url in PY_INDEX_DEFAULTS}
 
 
 def add_image(images: dict[str, str], image: str, source: str) -> None:
@@ -314,12 +361,68 @@ def scan_crlf_shebangs(root: Path, container_files: list[Path], findings: list[F
         )
 
 
+def parse_copy_sources(rest: str) -> list[str]:
+    rest = rest.split("#", 1)[0].strip()
+    if not rest:
+        return []
+    try:
+        tokens = shlex.split(rest)
+    except ValueError:
+        tokens = rest.split()
+    tokens = [token for token in tokens if not token.startswith("--")]
+    if len(tokens) < 2:
+        return []
+    return tokens[:-1]
+
+
+def scan_missing_copy_sources(root: Path, container_files: list[Path], findings: list[Finding]) -> None:
+    for path in container_files:
+        lower_name = path.name.lower()
+        if not (lower_name.startswith("dockerfile") or lower_name.startswith("containerfile")):
+            continue
+        source = rel(path, root)
+        context_dir = path.parent
+        for line_no, line in enumerate(read_text(path).splitlines(), start=1):
+            match = COPY_RE.match(line)
+            if not match:
+                continue
+            for copy_source in parse_copy_sources(match.group(1)):
+                if is_dynamic_ref(copy_source) or copy_source.startswith("--from="):
+                    continue
+                normalized = copy_source.strip().strip("'\"").replace("\\", "/")
+                if normalized.startswith("/") or normalized in {".", "./"}:
+                    continue
+                if any(ch in normalized for ch in "*?["):
+                    continue
+                candidate = (context_dir / normalized).resolve()
+                try:
+                    candidate.relative_to(context_dir.resolve())
+                except ValueError:
+                    findings.append(
+                        Finding(
+                            "BLOCKER",
+                            f"Dockerfile {line_no} copies '{copy_source}', which escapes the build context.",
+                            source,
+                        )
+                    )
+                    continue
+                if not candidate.exists():
+                    findings.append(
+                        Finding(
+                            "BLOCKER",
+                            f"Dockerfile {line_no} copies missing build-context path '{copy_source}'.",
+                            source,
+                        )
+                    )
+
+
 def add_python_index_checks(
     text: str,
     source: str,
     endpoints: dict[str, Endpoint],
     findings: list[Finding],
     warned_indexes: set[tuple[str, str]],
+    python_indexes: dict[str, set[str]],
 ) -> None:
     for match in PY_INDEX_RE.finditer(text):
         raw = match.group(1).strip().strip("'\"")
@@ -332,7 +435,7 @@ def add_python_index_checks(
                 endpoint_from_url(sample, "Python package index simple page for wheel", source, "python-index"),
             )
             warn_key = (raw, source)
-            if warn_key not in warned_indexes:
+            if not is_default_python_index(raw) and warn_key not in warned_indexes:
                 warned_indexes.add(warn_key)
                 findings.append(
                     Finding(
@@ -341,6 +444,71 @@ def add_python_index_checks(
                         source,
                     )
                 )
+            python_indexes.setdefault(raw, set()).add(source)
+
+
+def extract_python_package_names(text: str, path: Path) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+
+    def add(name: str) -> None:
+        cleaned = normalize_package_name(name.strip())
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            names.append(cleaned)
+
+    if path.name in {"requirements.txt", "requirements-dev.txt"}:
+        for raw_line in text.splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line or line.startswith(("-", "http://", "https://", "git+")):
+                continue
+            match = PY_PACKAGE_TOKEN_RE.match(line)
+            if match:
+                add(match.group(0))
+        return names
+
+    if path.name == "pyproject.toml":
+        for match in re.finditer(r"['\"]([A-Za-z0-9][A-Za-z0-9_.-]*)\s*(?:\[.*?\])?\s*(?:[<>=!~]=|[<>=~])", text):
+            add(match.group(1))
+        for match in re.finditer(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*=", text, flags=re.MULTILINE):
+            if "[project]" not in text[: match.start()] and "[tool.poetry.dependencies]" not in text[: match.start()]:
+                continue
+            add(match.group(1))
+        return names
+
+    if path.name == "uv.lock":
+        for match in re.finditer(r'^\s*name\s*=\s*"([^"]+)"', text, flags=re.MULTILINE):
+            add(match.group(1))
+        return names
+
+    return names
+
+
+def choose_artifact_targets(
+    python_indexes: dict[str, set[str]],
+    python_packages: dict[str, set[str]],
+    limit: int,
+) -> list[ArtifactTarget]:
+    if not python_indexes or not python_packages or limit == 0:
+        return []
+    package_order = sorted(python_packages, key=lambda name: (-len(python_packages[name]), name))
+    targets: list[ArtifactTarget] = []
+    max_targets = max(0, limit)
+    for index_url, sources in sorted(python_indexes.items()):
+        if is_default_python_index(index_url):
+            continue
+        for package in package_order[:3]:
+            targets.append(
+                ArtifactTarget(
+                    ecosystem="python",
+                    base_url=index_url,
+                    package=package,
+                    source="; ".join(sorted(sources | python_packages.get(package, set()))),
+                )
+            )
+            if len(targets) >= max_targets:
+                return targets
+    return targets
 
 
 def analyze_text(
@@ -351,6 +519,8 @@ def analyze_text(
     findings: list[Finding],
     images: dict[str, str],
     warned_indexes: set[tuple[str, str]],
+    python_indexes: dict[str, set[str]],
+    python_packages: dict[str, set[str]],
 ) -> None:
     source = rel(path, root)
     lower = text.lower()
@@ -373,7 +543,10 @@ def analyze_text(
             for url in URL_RE.findall(raw_line):
                 clean = url.rstrip(".,;")
                 add_endpoint(endpoints, endpoint_from_url(clean, "explicit URL in build-related files", source, "url"))
-        add_python_index_checks(text, source, endpoints, findings, warned_indexes)
+        add_python_index_checks(text, source, endpoints, findings, warned_indexes, python_indexes)
+
+    for package in extract_python_package_names(text, path):
+        python_packages.setdefault(package, set()).add(source)
 
     for line in text.splitlines():
         from_match = FROM_RE.match(line)
@@ -529,6 +702,130 @@ def docker_manifest_probes(images: dict[str, str], timeout: float, limit: int = 
     return results
 
 
+def docker_pull_probes(images: dict[str, str], timeout: float, limit: int = 0) -> list[DockerPullResult]:
+    docker = shutil.which("docker")
+    if not docker:
+        return []
+    docker_hub_images = [
+        (image, source)
+        for image, source in sorted(images.items())
+        if "registry-1.docker.io" in registry_hosts_for_image(image)
+    ]
+    if limit > 0:
+        docker_hub_images = docker_hub_images[:limit]
+    results: list[DockerPullResult] = []
+    for image, source in docker_hub_images:
+        start = time.time()
+        local_only_uncertain = "/" not in image and "docker-compose" in source.lower()
+        try:
+            inspect_result = subprocess.run(
+                [docker, "image", "inspect", image],
+                capture_output=True,
+                text=True,
+                timeout=min(timeout, 10.0),
+                check=False,
+            )
+            if inspect_result.returncode == 0:
+                results.append(
+                    DockerPullResult(
+                        image=image,
+                        source=source,
+                        ok=True,
+                        elapsed_ms=int((time.time() - start) * 1000),
+                    )
+                )
+                continue
+            result = subprocess.run(
+                [docker, "pull", image],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            ok = result.returncode == 0
+            output = (result.stderr or result.stdout or "").strip().splitlines()
+            error = "" if ok else (output[-1] if output else f"exit code {result.returncode}")
+        except Exception as exc:
+            ok = False
+            error = str(exc)
+        results.append(
+            DockerPullResult(
+                image=image,
+                source=source,
+                ok=ok,
+                error=error,
+                local_only_uncertain=local_only_uncertain and not ok,
+                elapsed_ms=int((time.time() - start) * 1000),
+            )
+        )
+    return results
+
+
+def http_head(url: str, timeout: float) -> tuple[bool, int | None, str]:
+    try:
+        request = Request(url, method="HEAD", headers={"User-Agent": "container-build-guard/1.0"})
+        with urlopen(request, timeout=timeout, context=ssl.create_default_context()) as response:
+            return True, response.status, ""
+    except HTTPError as exc:
+        return exc.code < 500, exc.code, ""
+    except URLError as exc:
+        return False, None, f"HTTPS failed: {exc.reason}"
+    except Exception as exc:
+        return False, None, f"HTTPS failed: {exc}"
+
+
+def find_python_artifact_url(index_url: str, package: str, timeout: float) -> tuple[str, int | None, str]:
+    simple_url = urljoin(index_url.rstrip("/") + "/", normalize_package_name(package) + "/")
+    try:
+        request = Request(simple_url, method="GET", headers={"User-Agent": "container-build-guard/1.0"})
+        with urlopen(request, timeout=timeout, context=ssl.create_default_context()) as response:
+            html_text = response.read(400_000).decode("utf-8", errors="ignore")
+    except HTTPError as exc:
+        return "", exc.code, f"simple page HTTP {exc.code}"
+    except URLError as exc:
+        return "", None, f"simple page HTTPS failed: {exc.reason}"
+    except Exception as exc:
+        return "", None, f"simple page HTTPS failed: {exc}"
+
+    links = re.findall(r"""href=["']([^"']+)["']""", html_text, flags=re.IGNORECASE)
+    for raw_link in links:
+        link = html.unescape(raw_link).split("#", 1)[0]
+        if re.search(r"\.(whl|tar\.gz|zip)$", urlparse(link).path, flags=re.IGNORECASE):
+            return urljoin(simple_url, link), None, ""
+    return "", None, "no wheel/sdist link found on simple page"
+
+
+def artifact_probes(targets: list[ArtifactTarget], timeout: float) -> list[ArtifactProbeResult]:
+    results: list[ArtifactProbeResult] = []
+    for target in targets:
+        start = time.time()
+        artifact_url = ""
+        ok = False
+        status_code = None
+        error = ""
+        if target.ecosystem == "python":
+            artifact_url, status_code, error = find_python_artifact_url(target.base_url, target.package, timeout)
+            if artifact_url:
+                ok, status_code, error = http_head(artifact_url, timeout)
+                if status_code and status_code >= 400:
+                    ok = False
+                    error = f"artifact HTTP {status_code}"
+        results.append(
+            ArtifactProbeResult(
+                ecosystem=target.ecosystem,
+                base_url=target.base_url,
+                package=target.package,
+                source=target.source,
+                artifact_url=artifact_url,
+                ok=ok,
+                status=status_code,
+                error=error,
+                elapsed_ms=int((time.time() - start) * 1000),
+            )
+        )
+    return results
+
+
 def probe(endpoint: Endpoint, timeout: float) -> ProbeResult:
     start = time.time()
     result = ProbeResult(endpoint=endpoint)
@@ -577,6 +874,8 @@ def build_report(
     findings: list[Finding],
     probes: list[ProbeResult],
     manifest_probes: list[DockerManifestResult],
+    pull_probes: list[DockerPullResult],
+    package_artifact_probes: list[ArtifactProbeResult],
 ) -> dict:
     blockers = []
     warnings = [f for f in findings if f.severity == "WARN"]
@@ -584,8 +883,18 @@ def build_report(
     static_blockers = [f for f in findings if f.severity == "BLOCKER"]
     blockers.extend(static_blockers)
 
+    docker_hub_pull_ok = bool(pull_probes) and any(item.ok for item in pull_probes)
     for item in probes:
         if not item.ok:
+            if docker_hub_pull_ok and item.endpoint.host in {"registry-1.docker.io", "auth.docker.io"}:
+                warnings.append(
+                    Finding(
+                        "WARN",
+                        f"{item.endpoint.host}:{item.endpoint.port} is not reachable from the host shell, but Docker pull probes succeeded; the daemon may be using registry mirrors or a different network path.",
+                        item.endpoint.source,
+                    )
+                )
+                continue
             blockers.append(
                 Finding(
                     "BLOCKER",
@@ -595,10 +904,46 @@ def build_report(
             )
     for item in manifest_probes:
         if not item.ok:
+            if docker_hub_pull_ok and "registry-1.docker.io" in registry_hosts_for_image(item.image):
+                warnings.append(
+                    Finding(
+                        "WARN",
+                        f"Docker manifest inspect failed for {item.image}, but Docker pull probes succeeded for Docker Hub images; verify the daemon mirror/cache path before treating this as fatal.",
+                        item.source,
+                    )
+                )
+                continue
             blockers.append(
                 Finding(
                     "BLOCKER",
                     f"Docker daemon cannot inspect manifest for {item.image}: {item.error}",
+                    item.source,
+                )
+            )
+    for item in pull_probes:
+        if not item.ok:
+            if item.local_only_uncertain:
+                warnings.append(
+                    Finding(
+                        "WARN",
+                        f"Docker daemon cannot pull {item.image}, but the unqualified compose image name may refer to a locally built tag: {item.error}",
+                        item.source,
+                    )
+                )
+                continue
+            blockers.append(
+                Finding(
+                    "BLOCKER",
+                    f"Docker daemon cannot pull {item.image}: {item.error}",
+                    item.source,
+                )
+            )
+    for item in package_artifact_probes:
+        if not item.ok:
+            blockers.append(
+                Finding(
+                    "BLOCKER",
+                    f"{item.ecosystem} index artifact probe failed for {item.package} from {item.base_url}: {item.error}",
                     item.source,
                 )
             )
@@ -608,6 +953,8 @@ def build_report(
         "summary": {
             "endpoints_checked": len(probes),
             "manifests_checked": len(manifest_probes),
+            "pulls_checked": len(pull_probes),
+            "artifacts_checked": len(package_artifact_probes),
             "blockers": len(blockers),
             "warnings": len(warnings),
             "status": "BLOCKED" if blockers else ("WARN" if warnings else "OK"),
@@ -645,9 +992,34 @@ def build_report(
                 "source": p.source,
                 "ok": p.ok,
                 "error": p.error,
+                "local_only_uncertain": p.local_only_uncertain,
                 "elapsed_ms": p.elapsed_ms,
             }
             for p in manifest_probes
+        ],
+        "pull_probes": [
+            {
+                "image": p.image,
+                "source": p.source,
+                "ok": p.ok,
+                "error": p.error,
+                "elapsed_ms": p.elapsed_ms,
+            }
+            for p in pull_probes
+        ],
+        "artifact_probes": [
+            {
+                "ecosystem": p.ecosystem,
+                "base_url": p.base_url,
+                "package": p.package,
+                "source": p.source,
+                "artifact_url": p.artifact_url,
+                "ok": p.ok,
+                "status": p.status,
+                "error": p.error,
+                "elapsed_ms": p.elapsed_ms,
+            }
+            for p in package_artifact_probes
         ],
         "findings": [
             {"severity": f.severity, "message": f.message, "source": f.source}
@@ -666,14 +1038,14 @@ def sh_single_quote(value: str) -> str:
 
 def ensure_plain_progress(command: str) -> str:
     stripped = command.strip()
-    if "--progress=" in stripped:
+    if "--progress=" in stripped or "--progress " in stripped:
         return stripped
     if re.search(r"\bdocker\s+build\b", stripped):
         return re.sub(r"\bdocker\s+build\b", "docker build --progress=plain", stripped, count=1)
-    compose_match = re.search(r"\bdocker\s+compose\b(?P<opts>.*?)(?P<build>\s+build\b)", stripped)
+    compose_match = re.search(r"\bdocker\s+compose\b", stripped)
     if compose_match:
-        insert_at = compose_match.end("build")
-        return stripped[:insert_at] + " --progress=plain" + stripped[insert_at:]
+        insert_at = compose_match.end()
+        return stripped[:insert_at] + " --progress plain" + stripped[insert_at:]
     return stripped
 
 
@@ -709,7 +1081,8 @@ def print_text_report(report: dict, build_command: str | None = None, tail_lines
     print(
         f"Status: {summary['status']} "
         f"({summary['blockers']} blockers, {summary['warnings']} warnings, "
-        f"{summary['endpoints_checked']} endpoints checked, {summary.get('manifests_checked', 0)} manifests checked)"
+        f"{summary['endpoints_checked']} endpoints checked, {summary.get('manifests_checked', 0)} manifests checked, "
+        f"{summary.get('pulls_checked', 0)} pulls checked, {summary.get('artifacts_checked', 0)} artifacts checked)"
     )
     print()
 
@@ -746,6 +1119,26 @@ def print_text_report(report: dict, build_command: str | None = None, tail_lines
             detail = "" if p["ok"] else p.get("error", "")
             source = f" [{p['source']}]" if p.get("source") else ""
             print(f"  - {mark} {p['image']} {detail}{source}".rstrip())
+        print()
+
+    if report.get("pull_probes"):
+        print("Docker daemon pull probes:")
+        for p in report["pull_probes"]:
+            mark = "OK" if p["ok"] else "FAIL"
+            detail = "" if p["ok"] else p.get("error", "")
+            if p.get("local_only_uncertain"):
+                detail = f"{detail} (may be a local compose image tag)".strip()
+            source = f" [{p['source']}]" if p.get("source") else ""
+            print(f"  - {mark} {p['image']} {detail}{source}".rstrip())
+        print()
+
+    if report.get("artifact_probes"):
+        print("Package artifact probes:")
+        for p in report["artifact_probes"]:
+            mark = "OK" if p["ok"] else "FAIL"
+            detail = f"HTTP {p['status']}" if p.get("status") else p.get("error", "")
+            source = f" [{p['source']}]" if p.get("source") else ""
+            print(f"  - {mark} {p['ecosystem']} {p['package']} via {p['base_url']} {detail}{source}".rstrip())
         print()
 
     if summary["status"] == "BLOCKED":
@@ -786,6 +1179,10 @@ def main() -> int:
     parser.add_argument("--no-network", action="store_true", help="Only scan files; skip DNS/TCP/HTTPS probes.")
     parser.add_argument("--docker-probe", action="store_true", help="Ask the Docker daemon to inspect discovered image manifests without pulling layers.")
     parser.add_argument("--docker-probe-limit", type=int, default=20, help="Maximum image manifests to inspect when --docker-probe is used; 0 means no limit.")
+    parser.add_argument("--docker-pull-probe", action="store_true", help="Ask the Docker daemon to pull a small sample of discovered Docker Hub images; useful when registry mirrors make host probes misleading.")
+    parser.add_argument("--docker-pull-probe-limit", type=int, default=3, help="Maximum Docker Hub images to pull when --docker-pull-probe is used; 0 means no limit.")
+    parser.add_argument("--artifact-probe", action="store_true", help="Probe package index artifact URLs for a generic sample of discovered dependencies.")
+    parser.add_argument("--artifact-probe-limit", type=int, default=6, help="Maximum package artifact probes when --artifact-probe is used.")
     parser.add_argument("--build-command", help="Optional build command to wrap with foreground logging guidance.")
     parser.add_argument("--tail-lines", type=int, default=160, help="Log tail lines for generated build wrappers.")
     args = parser.parse_args()
@@ -801,6 +1198,8 @@ def main() -> int:
     findings: list[Finding] = []
     images: dict[str, str] = {}
     warned_indexes: set[tuple[str, str]] = set()
+    python_indexes: dict[str, set[str]] = {}
+    python_packages: dict[str, set[str]] = {}
 
     container_files = discover_container_files(root)
     package_files = discover_package_manifests(root)
@@ -809,8 +1208,19 @@ def main() -> int:
         findings.append(Finding("WARN", "No Dockerfile, Containerfile, or compose file found. Scan will rely on package manifests only."))
 
     for path in container_files + package_files:
-        analyze_text(path, root, read_text(path), endpoints, findings, images, warned_indexes)
+        analyze_text(
+            path,
+            root,
+            read_text(path),
+            endpoints,
+            findings,
+            images,
+            warned_indexes,
+            python_indexes,
+            python_packages,
+        )
     scan_crlf_shebangs(root, container_files, findings)
+    scan_missing_copy_sources(root, container_files, findings)
 
     findings.extend(env_findings())
     findings.extend(docker_findings(args.timeout))
@@ -831,7 +1241,21 @@ def main() -> int:
         if args.docker_probe_limit > 0 and len(images) > args.docker_probe_limit:
             findings.append(Finding("WARN", f"Docker manifest probe limit applied: checked {args.docker_probe_limit} of {len(images)} discovered images."))
 
-    report = build_report(root, endpoints, findings, probes, manifest_probes)
+    pull_probes = []
+    if args.docker_pull_probe:
+        pull_probes = docker_pull_probes(images, max(args.timeout, 30.0), args.docker_pull_probe_limit)
+        docker_hub_count = sum(1 for image in images if "registry-1.docker.io" in registry_hosts_for_image(image))
+        if args.docker_pull_probe_limit > 0 and docker_hub_count > args.docker_pull_probe_limit:
+            findings.append(Finding("WARN", f"Docker pull probe limit applied: checked {args.docker_pull_probe_limit} of {docker_hub_count} discovered Docker Hub images."))
+
+    package_artifacts = []
+    if args.artifact_probe and not args.no_network:
+        targets = choose_artifact_targets(python_indexes, python_packages, args.artifact_probe_limit)
+        package_artifacts = artifact_probes(targets, args.timeout)
+        if not targets and python_indexes:
+            findings.append(Finding("WARN", "Python indexes were discovered, but no package names were available for artifact probes."))
+
+    report = build_report(root, endpoints, findings, probes, manifest_probes, pull_probes, package_artifacts)
     log_stem = "container-build-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     if args.build_command:
         report["build_wrapper"] = wrapper_snippets(args.build_command, args.tail_lines, log_stem)
