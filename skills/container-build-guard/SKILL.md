@@ -14,7 +14,23 @@ Use this skill to keep container image builds from wasting time or flooding cont
 ## Workflow
 
 1. Identify the intended build command if the user gave one. Otherwise scan the repository for `Dockerfile*`, `Containerfile*`, `docker-compose*.yml`, `compose*.yaml`, CI files, `Makefile`, and package manifests.
-2. Run the bundled preflight script from the repository root. Prefer `--docker-probe` when Docker is available; it checks image manifests from the Docker daemon's network path without pulling layers. If Docker Hub host probes fail but the daemon may have registry mirrors, add `--docker-pull-probe` with a small limit to verify the actual daemon pull path. If package mirrors are configured, add `--artifact-probe` to test a small generic sample of real package artifact URLs discovered from manifests/lockfiles.
+2. Before running preflight, run the Docker runtime config check. It inspects, without modifying files:
+   - Docker registry mirrors for Docker Hub pulls.
+   - Docker daemon proxy settings for registry access.
+   - Docker CLI default proxy settings for new containers and build steps.
+
+```bash
+python /path/to/container-build-guard/scripts/docker_runtime_config_check.py
+```
+
+On Windows PowerShell:
+
+```powershell
+python D:\code\skills\skills\container-build-guard\scripts\docker_runtime_config_check.py
+```
+
+If this check reports missing or partial config, explain the findings and ask the user for explicit confirmation before changing or overwriting Docker Desktop, daemon, CLI, or BuildKit configuration. Do not silently edit Docker runtime config. If the user declines or wants to continue anyway, proceed with preflight but call out the expected network risk.
+3. Run the bundled preflight script from the repository root. Prefer `--docker-probe` when Docker is available; it checks image manifests from the Docker daemon's network path without pulling layers. If Docker Hub host probes fail but the daemon may have registry mirrors, add `--docker-pull-probe` with a small limit to verify the actual daemon pull path. If package mirrors are configured, add `--artifact-probe` to test a small generic sample of real package artifact URLs discovered from manifests/lockfiles.
 
 ```bash
 python /path/to/container-build-guard/scripts/preflight.py . --docker-probe
@@ -26,10 +42,10 @@ On Windows PowerShell:
 python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --docker-probe --docker-pull-probe --artifact-probe
 ```
 
-3. Read the report before building. Treat `BLOCKER` entries as likely build failures. Treat `WARN` entries as places where static analysis cannot prove success, especially dynamic `curl | sh`, private registries, package managers hidden in shell scripts, or a host/daemon network mismatch.
-4. If the user wants JSON for CI or automation, rerun with `--json`.
-5. Only proceed to `docker build`, `docker compose build`, `docker compose up --build`, `podman build`, or CI build commands after explaining any blockers and the recommended network, proxy, or mirror configuration.
-6. For long builds, use the foreground logging pattern from the Build Execution section rather than fixed sleep polling.
+4. Read the report before building. Treat `BLOCKER` entries as likely build failures. Treat `WARN` entries as places where static analysis cannot prove success, especially dynamic `curl | sh`, private registries, package managers hidden in shell scripts, or a host/daemon network mismatch.
+5. If the user wants JSON for CI or automation, rerun with `--json`.
+6. Only proceed to `docker build`, `docker compose build`, `docker compose up --build`, `podman build`, or CI build commands after explaining any blockers and the recommended network, proxy, or mirror configuration.
+7. For long builds, use the foreground logging pattern from the Build Execution section rather than fixed sleep polling.
 
 ## Build Preflight
 
