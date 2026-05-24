@@ -63,6 +63,8 @@ Check these categories:
 
 The script performs static discovery and lightweight probes only. It does not run a real image build. With `--docker-probe`, it runs `docker manifest inspect` for discovered images; this is still lightweight, but some Docker clients do not apply registry mirrors to manifest inspection the same way as image pulls. With `--docker-pull-probe`, it pulls a small sample of discovered Docker Hub images through the daemon; use this when host probes to `registry-1.docker.io` or `auth.docker.io` fail but Docker Desktop/daemon mirrors may make builds work. Keep the limit small unless the user explicitly wants stronger coverage.
 
+When using `--docker-probe`, make sure any report-handling code treats manifest probes and pull probes as different result types. Manifest probe results do not carry pull-specific fields such as `local_only_uncertain`; if a report crashes after probing, fix the preflight tool or rerun with `--json` to locate serialization errors before continuing to a real build.
+
 It also checks for common static blockers that often fail late:
 
 - CRLF shebangs in shell scripts referenced by Dockerfiles, which can produce `exec ... no such file or directory` in Linux containers.
@@ -95,11 +97,15 @@ PowerShell pattern:
 
 ```powershell
 $log = Join-Path $env:TEMP "container-build.log"
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 docker build --progress=plain -t my-image . *> $log
 $code = $LASTEXITCODE
-Get-Content $log -Tail 160
+Get-Content $log -Encoding UTF8 -Tail 160
 exit $code
 ```
+
+On Windows PowerShell, always set `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` before running Python-based build/deploy wrappers that may print non-ASCII text. GBK terminals can fail on Unicode output even when the build itself is healthy. Read captured logs with `-Encoding UTF8` so status text and errors are not mangled.
 
 Bash pattern:
 

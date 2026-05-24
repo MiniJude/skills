@@ -992,7 +992,6 @@ def build_report(
                 "source": p.source,
                 "ok": p.ok,
                 "error": p.error,
-                "local_only_uncertain": p.local_only_uncertain,
                 "elapsed_ms": p.elapsed_ms,
             }
             for p in manifest_probes
@@ -1056,9 +1055,11 @@ def wrapper_snippets(command: str, tail_lines: int, log_stem: str) -> dict[str, 
     powershell = "\n".join(
         [
             f"$log = Join-Path $env:TEMP {ps_single_quote(log_name)}",
+            "$env:PYTHONUTF8 = '1'",
+            "$env:PYTHONIOENCODING = 'utf-8'",
             f"{command} *> $log",
             "$code = $LASTEXITCODE",
-            f"Get-Content $log -Tail {safe_tail}",
+            f"Get-Content $log -Encoding UTF8 -Tail {safe_tail}",
             "exit $code",
         ]
     )
