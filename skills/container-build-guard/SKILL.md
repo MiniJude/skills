@@ -1,0 +1,119 @@
+---
+name: container-build-guard
+description: Generic guardrail workflow for container image builds. Use when Codex is about to run, debug, review, or advise on docker build, docker compose build/up --build, podman/buildah builds, Dockerfile or Containerfile changes, CI image builds, or any repository where image construction may need network access, mirrors, proxies, long-running commands, controlled logs, or reliable success/failure handoff.
+---
+
+# Container Build Guard
+
+Use this skill to keep container image builds from wasting time or flooding context. It has three modules:
+
+1. **Build Preflight**: discover likely external sources and check network readiness before building.
+2. **Build Execution**: run long builds in a foreground, log-to-file pattern so Codex regains control as soon as the build exits while only reading a useful log tail.
+3. **Post-start Verification**: after `up`/run commands, inspect container state, ports, and logs before declaring success.
+
+## Workflow
+
+1. Identify the intended build command if the user gave one. Otherwise scan the repository for `Dockerfile*`, `Containerfile*`, `docker-compose*.yml`, `compose*.yaml`, CI files, `Makefile`, and package manifests.
+2. Run the bundled preflight script from the repository root. Prefer `--docker-probe` when Docker is available; it checks image manifests from the Docker daemon's network path without pulling layers.
+
+```bash
+python /path/to/container-build-guard/scripts/preflight.py . --docker-probe
+```
+
+On Windows PowerShell:
+
+```powershell
+python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --docker-probe
+```
+
+3. Read the report before building. Treat `BLOCKER` entries as likely build failures. Treat `WARN` entries as places where static analysis cannot prove success, especially dynamic `curl | sh`, private registries, or package managers hidden in shell scripts.
+4. If the user wants JSON for CI or automation, rerun with `--json`.
+5. Only proceed to `docker build`, `docker compose build`, `docker compose up --build`, `podman build`, or CI build commands after explaining any blockers and the recommended network, proxy, or mirror configuration.
+6. For long builds, use the foreground logging pattern from the Build Execution section rather than fixed sleep polling.
+
+## Build Preflight
+
+Always consider both the host shell and the container builder environment. Host connectivity can differ from Docker Desktop, a remote Docker daemon, BuildKit, WSL, a corporate proxy, or a CI runner.
+
+Check these categories:
+
+- Container registries: Docker Hub, GHCR, Quay, GitLab registry, ECR/GCR/ACR, and private registries from `FROM` or compose `image:`.
+- OS packages: `apt`, `apk`, `yum`, `dnf`, `microdnf`, `zypper`, plus repository URLs in Dockerfiles.
+- Language packages: npm/yarn/pnpm, pip/uv/poetry, Go modules, Cargo, Maven/Gradle, RubyGems, NuGet.
+- Browser and binary installers: Playwright, Puppeteer, Selenium drivers, Chromium, GitHub releases, `curl`, `wget`, and `git clone`.
+- Proxy and trust basics: `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, Docker daemon reachability, DNS resolution, TCP 443/80, and TLS/HTTPS behavior.
+
+The script performs static discovery and lightweight probes only. It does not run a real image build and should not download large artifacts. With `--docker-probe`, it runs `docker manifest inspect` for discovered images; this is still lightweight, but it uses the Docker daemon's registry path rather than only the host shell's network.
+
+It also checks for common static blockers that often fail late:
+
+- CRLF shebangs in shell scripts referenced by Dockerfiles, which can produce `exec ... no such file or directory` in Linux containers.
+- Python package index flags such as `-i`, `--index-url`, and `--default-index`, with warnings that mirrors can return 200 for `/simple` but 403 for wheel artifacts.
+- Dynamic downloads (`curl`, `wget`, `git clone`, pipe-to-shell) that can hide extra network dependencies from static discovery.
+
+## Build Execution
+
+Use this pattern when the user asks Codex to actually build an image after preflight:
+
+- Keep the build process in the foreground so Codex regains control immediately when it exits.
+- Set the shell command timeout long enough for the build to finish naturally.
+- Add `--progress=plain` to Docker/Compose builds when supported so logs are line-oriented and useful.
+- Write complete logs to a temp file, but return only the final 80-200 lines to Codex.
+- Preserve the original exit code so success and failure are both handled correctly.
+
+PowerShell pattern:
+
+```powershell
+$log = Join-Path $env:TEMP "container-build.log"
+docker build --progress=plain -t my-image . *> $log
+$code = $LASTEXITCODE
+Get-Content $log -Tail 160
+exit $code
+```
+
+Bash pattern:
+
+```bash
+log="${TMPDIR:-/tmp}/container-build.log"
+docker build --progress=plain -t my-image . >"$log" 2>&1
+code=$?
+tail -n 160 "$log"
+exit "$code"
+```
+
+Avoid backgrounding the build and then using fixed sleeps such as `Start-Sleep -Seconds 240` unless there is a specific reason to continue other independent work while the build runs.
+
+The preflight script can generate wrapper snippets without executing the build:
+
+```powershell
+python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --build-command "docker compose build --progress=plain"
+```
+
+For compose commands with global options, pass the command exactly as intended:
+
+```powershell
+python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --build-command "docker compose -f docker-compose.yml build --parallel"
+```
+
+## Post-start Verification
+
+After any successful `docker compose up`, `docker run`, or equivalent Podman command:
+
+- Inspect runtime state with `docker compose ps -a` or `docker ps -a`.
+- Treat any `Exited`, restart loop, unhealthy service, or missing expected container as unfinished work.
+- Read focused logs with `docker logs --tail 200 <container>` or `docker compose logs --tail 200 <service>`.
+- Look first for generic startup failures: `ImportError`, `ModuleNotFoundError`, `exec ... no such file or directory`, `permission denied`, `connection refused`, database migration errors, and missing environment variables.
+- Probe declared ports with HTTP when the service is HTTP, otherwise use TCP connectivity.
+- Report partial success clearly: images can build while containers still fail to start.
+
+## Reporting Guidance
+
+Keep the final report practical:
+
+- Lead with whether it is reasonable to build now.
+- List `BLOCKER` sources first with the exact host or URL that failed.
+- Mention warnings where the project probably depends on dynamic downloads or private credentials.
+- Give concrete next steps: configure Docker registry mirrors, package mirrors, proxy variables, Docker daemon proxy, `NO_PROXY`, `.npmrc`, `pip.conf`, `UV_INDEX_URL`, `PLAYWRIGHT_DOWNLOAD_HOST`, `GOPROXY`, or offline `docker save/load`.
+- If you actually run a build, report the exit code and summarize the final log tail.
+- If you start containers, report container state, health status, exposed local URLs/ports, and any failed service logs.
+- Avoid claiming a build is guaranteed to pass. Say the preflight only verifies likely network prerequisites.
