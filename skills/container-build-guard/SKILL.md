@@ -14,7 +14,7 @@ Use this skill to keep container image builds from wasting time or flooding cont
 ## Workflow
 
 1. Identify the intended build command if the user gave one. Otherwise scan the repository for `Dockerfile*`, `Containerfile*`, `docker-compose*.yml`, `compose*.yaml`, CI files, `Makefile`, and package manifests.
-2. Before running preflight, run the Docker runtime config check. It inspects, without modifying files:
+2. Before running preflight, run the Docker runtime config check. It inspects and probes, without modifying files:
    - Docker registry mirrors for Docker Hub pulls.
    - Docker daemon proxy settings for registry access.
    - Docker CLI default proxy settings for new containers and build steps.
@@ -30,6 +30,8 @@ python D:\code\skills\skills\container-build-guard\scripts\docker_runtime_config
 ```
 
 If this check reports missing or partial config, explain the findings and ask the user for explicit confirmation before changing or overwriting Docker Desktop, daemon, CLI, or BuildKit configuration. Do not silently edit Docker runtime config. If the user declines or wants to continue anyway, proceed with preflight but call out the expected network risk.
+Do not treat proxy fields as sufficient by themselves. A proxy can be configured but unreachable, blocked, or ignored by the relevant Docker path. The runtime check must verify the Docker daemon pull path and, when CLI default proxies are present, a new-container network path before reporting them as OK.
+For Docker Hub mirrors in China-facing environments, compare the configured `registry-mirrors` against the current fallback set from the Tencent Cloud article at `https://cloud.tencent.com/developer/article/2647943`: `https://docker.xuanyuan.me`, `https://docker.1ms.run`, and `https://docker.m.daocloud.io`. If mirrors are missing, retired, or merely different, ask the user before changing the Docker runtime config instead of silently accepting them.
 3. Run the bundled preflight script from the repository root. Prefer `--docker-probe` when Docker is available; it checks image manifests from the Docker daemon's network path without pulling layers. If Docker Hub host probes fail but the daemon may have registry mirrors, add `--docker-pull-probe` with a small limit to verify the actual daemon pull path. If package mirrors are configured, add `--artifact-probe` to test a small generic sample of real package artifact URLs discovered from manifests/lockfiles.
 
 ```bash
