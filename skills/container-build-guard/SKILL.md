@@ -33,15 +33,16 @@ If this check reports missing or partial config, explain the findings and ask th
 Do not treat proxy fields as sufficient by themselves. A proxy can be configured but unreachable, blocked, or ignored by the relevant Docker path. The runtime check must verify the Docker daemon pull path and, when CLI default proxies are present, a new-container network path before reporting them as OK.
 For Docker Hub mirrors in China-facing environments, compare the configured `registry-mirrors` against the current fallback set from the Tencent Cloud article at `https://cloud.tencent.com/developer/article/2647943`: `https://docker.xuanyuan.me`, `https://docker.1ms.run`, and `https://docker.m.daocloud.io`. If mirrors are missing, retired, or merely different, ask the user before changing the Docker runtime config instead of silently accepting them.
 3. Run the bundled preflight script from the repository root. Prefer `--docker-probe` when Docker is available; it checks image manifests from the Docker daemon's network path without pulling layers. If Docker Hub host probes fail but the daemon may have registry mirrors, add `--docker-pull-probe` with a small limit to verify the actual daemon pull path. If package mirrors are configured, add `--artifact-probe` to test a small generic sample of real package artifact URLs discovered from manifests/lockfiles.
+   For first-time or cold builds, also add `--image-prep` to generate a pre-pull/tag plan for discovered container images before running the real build. This is especially important when `docker compose up` would otherwise lazily pull runtime images such as databases after a long build has already completed.
 
 ```bash
-python /path/to/container-build-guard/scripts/preflight.py . --docker-probe
+python /path/to/container-build-guard/scripts/preflight.py . --docker-probe --image-prep
 ```
 
 On Windows PowerShell:
 
 ```powershell
-python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --docker-probe --docker-pull-probe --artifact-probe
+python D:\code\skills\skills\container-build-guard\scripts\preflight.py . --docker-probe --docker-pull-probe --artifact-probe --image-prep
 ```
 
 4. Read the report before building. Treat `BLOCKER` entries as likely build failures. Treat `WARN` entries as places where static analysis cannot prove success, especially dynamic `curl | sh`, private registries, package managers hidden in shell scripts, or a host/daemon network mismatch.
@@ -80,6 +81,7 @@ When `--artifact-probe` is enabled, the script chooses a generic sample of depen
 - If an unqualified compose `image:` such as `my-service` fails a pull probe, first decide whether it is meant to be a locally built tag before treating it as a registry failure.
 - If package index endpoint probes pass but artifact probes fail, fix the package source before building: choose a working mirror, use the official index, configure `pip.conf`/`UV_INDEX_URL`, or pass build args if the Dockerfile supports them.
 - Prefer daemon-level registry mirrors for Docker Hub image pulls instead of rewriting `FROM node:...` or `image: postgres:...` to mirror domains. Direct image rewrites can break digests, provenance, auth, or compose semantics.
+- When Docker Hub pulls are unreliable, pre-pull via a mirror and tag back to the canonical image name before building, instead of changing Dockerfiles or compose image names. For example, pull `mirror/library/postgres:16-alpine` then `docker tag ... postgres:16-alpine`. The generated `--image-prep` snippets do this generically.
 - For apt/apk/pip/npm mirrors, prefer the repository's existing build args or config files when available. Patch Dockerfiles only when the mirror is hardcoded and the user has asked you to fix the build.
 - Keep fixes generic and explain the class of problem. Avoid adding project-specific package names, image names, or local paths to this skill.
 

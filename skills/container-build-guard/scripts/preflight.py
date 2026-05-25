@@ -1075,6 +1075,113 @@ def wrapper_snippets(command: str, tail_lines: int, log_stem: str) -> dict[str, 
     return {"powershell": powershell, "bash": bash, "command": command}
 
 
+DEFAULT_DOCKERHUB_MIRRORS = [
+    "docker.m.daocloud.io",
+    "docker.xuanyuan.me",
+    "docker.1ms.run",
+]
+
+
+def is_dockerhub_image(image: str) -> bool:
+    hosts = registry_hosts_for_image(image)
+    return "registry-1.docker.io" in hosts
+
+
+def dockerhub_mirror_ref(image: str, mirror: str) -> str:
+    name, sep, digest = image.partition("@")
+    if "/" in name and not name.startswith("library/"):
+        path = name
+    else:
+        path = f"library/{name}"
+    return f"{mirror.rstrip('/')}/{path}{sep}{digest}"
+
+
+def is_probably_local_image(image: str) -> bool:
+    if image.startswith("${") or "{" in image or "}" in image:
+        return False
+    if "/" in image:
+        first = image.split("/", 1)[0]
+        return not ("." in first or ":" in first or first == "localhost")
+    return ":" not in image and "@" not in image
+
+
+def image_prep_snippets(images: dict[str, str], mirrors: list[str]) -> dict[str, str]:
+    selected = sorted(
+        image
+        for image in images
+        if image and image != "scratch" and not is_probably_local_image(image)
+    )
+    ps_lines = [
+        "$ErrorActionPreference = 'Continue'",
+        "$mirrors = @(" + ", ".join(ps_single_quote(mirror) for mirror in mirrors) + ")",
+        "$images = @(" + ", ".join(ps_single_quote(image) for image in selected) + ")",
+        "$pullTimeoutSeconds = 90",
+        "foreach ($image in $images) {",
+        "  docker image inspect $image *> $null",
+        "  if ($LASTEXITCODE -eq 0) { Write-Host \"ready $image\"; continue }",
+        "  $pulled = $false",
+        "  $candidates = @()",
+        "  $name = ($image -split '@', 2)[0]",
+        "  $digest = if ($image.Contains('@')) { '@' + ($image -split '@', 2)[1] } else { '' }",
+        "  if ($name -notmatch '^[^/]+\\.[^/]+/') {",
+        "    foreach ($mirror in $mirrors) {",
+        "      if ($name -match '/') { $candidates += \"$mirror/$name$digest\" } else { $candidates += \"$mirror/library/$name$digest\" }",
+        "    }",
+        "  }",
+        "  $candidates += $image",
+        "  foreach ($candidate in $candidates) {",
+        "    Write-Host \"pull $candidate\"",
+        "    $job = Start-Job -ScriptBlock { param($ref) docker pull $ref; if ($LASTEXITCODE -ne 0) { throw \"docker pull exited $LASTEXITCODE\" } } -ArgumentList $candidate",
+        "    if (-not (Wait-Job $job -Timeout $pullTimeoutSeconds)) {",
+        "      Stop-Job $job | Out-Null",
+        "      Receive-Job $job | Out-String | Write-Host",
+        "      Remove-Job $job -Force",
+        "      Write-Warning \"timed out pulling $candidate\"",
+        "      continue",
+        "    }",
+        "    Receive-Job $job",
+        "    $pullCode = if ($job.State -eq 'Completed') { 0 } else { 1 }",
+        "    Remove-Job $job -Force",
+        "    if ($pullCode -eq 0) {",
+        "      if ($candidate -ne $image) { docker tag $candidate $image }",
+        "      $pulled = $true",
+        "      break",
+        "    }",
+        "  }",
+        "  if (-not $pulled) { throw \"failed to pull $image\" }",
+        "}",
+    ]
+    sh_lines = [
+        "set -e",
+        "mirrors=(" + " ".join(sh_single_quote(mirror) for mirror in mirrors) + ")",
+        "images=(" + " ".join(sh_single_quote(image) for image in selected) + ")",
+        "pull_timeout_seconds=90",
+        "for image in \"${images[@]}\"; do",
+        "  if docker image inspect \"$image\" >/dev/null 2>&1; then echo \"ready $image\"; continue; fi",
+        "  candidates=()",
+        "  name=\"${image%@*}\"",
+        "  if [ \"$name\" = \"$image\" ]; then digest=''; else digest=\"@${image#*@}\"; fi",
+        "  if ! printf '%s' \"$name\" | grep -Eq '^[^/]+\\.[^/]+/'; then",
+        "    for mirror in \"${mirrors[@]}\"; do",
+        "      if printf '%s' \"$name\" | grep -q '/'; then candidates+=(\"$mirror/$name$digest\"); else candidates+=(\"$mirror/library/$name$digest\"); fi",
+        "    done",
+        "  fi",
+        "  candidates+=(\"$image\")",
+        "  pulled=0",
+        "  for candidate in \"${candidates[@]}\"; do",
+        "    echo \"pull $candidate\"",
+        "    if timeout \"$pull_timeout_seconds\" docker pull \"$candidate\"; then",
+        "      if [ \"$candidate\" != \"$image\" ]; then docker tag \"$candidate\" \"$image\"; fi",
+        "      pulled=1",
+        "      break",
+        "    fi",
+        "  done",
+        "  if [ \"$pulled\" -ne 1 ]; then echo \"failed to pull $image\" >&2; exit 1; fi",
+        "done",
+    ]
+    return {"powershell": "\n".join(ps_lines), "bash": "\n".join(sh_lines)}
+
+
 def print_text_report(report: dict, build_command: str | None = None, tail_lines: int = 160, log_stem: str = "container-build") -> None:
     summary = report["summary"]
     print("Container build guard")
@@ -1142,6 +1249,13 @@ def print_text_report(report: dict, build_command: str | None = None, tail_lines
             print(f"  - {mark} {p['ecosystem']} {p['package']} via {p['base_url']} {detail}{source}".rstrip())
         print()
 
+    if report.get("images"):
+        print("Discovered container images:")
+        for image in report["images"]:
+            source = f" [{image['source']}]" if image.get("source") else ""
+            print(f"  - {image['image']}{source}")
+        print()
+
     if summary["status"] == "BLOCKED":
         print("Recommended next steps:")
         print("  - Configure proxy variables and Docker daemon proxy if the network requires a proxy.")
@@ -1186,6 +1300,8 @@ def main() -> int:
     parser.add_argument("--artifact-probe-limit", type=int, default=6, help="Maximum package artifact probes when --artifact-probe is used.")
     parser.add_argument("--build-command", help="Optional build command to wrap with foreground logging guidance.")
     parser.add_argument("--tail-lines", type=int, default=160, help="Log tail lines for generated build wrappers.")
+    parser.add_argument("--image-prep", action="store_true", help="Emit pre-pull/tag scripts for discovered container images.")
+    parser.add_argument("--dockerhub-mirror", action="append", default=[], help="Docker Hub mirror host for --image-prep; may be repeated.")
     args = parser.parse_args()
 
     root = Path(args.path).resolve()
@@ -1257,13 +1373,30 @@ def main() -> int:
             findings.append(Finding("WARN", "Python indexes were discovered, but no package names were available for artifact probes."))
 
     report = build_report(root, endpoints, findings, probes, manifest_probes, pull_probes, package_artifacts)
+    report["images"] = [{"image": image, "source": source} for image, source in sorted(images.items())]
     log_stem = "container-build-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     if args.build_command:
         report["build_wrapper"] = wrapper_snippets(args.build_command, args.tail_lines, log_stem)
+    if args.image_prep:
+        mirrors = args.dockerhub_mirror or DEFAULT_DOCKERHUB_MIRRORS
+        report["image_prep"] = image_prep_snippets(images, mirrors)
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         print_text_report(report, args.build_command, args.tail_lines, log_stem)
+        if args.image_prep:
+            snippets = report["image_prep"]
+            print()
+            print("Image pre-pull/tag script:")
+            print("PowerShell:")
+            print("```powershell")
+            print(snippets["powershell"])
+            print("```")
+            print()
+            print("Bash:")
+            print("```bash")
+            print(snippets["bash"])
+            print("```")
 
     return 1 if report["summary"]["blockers"] else 0
 
