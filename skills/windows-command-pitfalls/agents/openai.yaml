@@ -1,0 +1,4 @@
+interface:
+  display_name: "Windows Command Pitfalls"
+  short_description: "Avoid Windows shell encoding and line-ending pitfalls."
+  default_prompt: "Use this skill when editing or running scripts on Windows, especially PowerShell commands that read/write UTF-8 files, shell scripts, Docker build files, or cross-platform repositories."
