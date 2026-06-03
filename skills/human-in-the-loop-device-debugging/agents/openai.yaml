@@ -1,0 +1,4 @@
+interface:
+  display_name: "Human-in-the-loop Device Debugging"
+  short_description: "Guide and debug real-device or physical-world issues that require user-observed feedback."
+  default_prompt: "Use the human-in-the-loop-device-debugging skill when my issue depends on real-device, hardware, audio, sensor, robot, or other physical-world observations. Help me clarify the scenario, expected result, actual phenomenon, target decomposition, visible test markers, checkpoint commits, and stage records."

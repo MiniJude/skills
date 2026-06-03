@@ -11,6 +11,7 @@ This repository keeps only reusable personal skills. Project-specific memory, po
 | [`cloud-codex-installer`](skills/cloud-codex-installer) | Interactively installs and verifies Codex on a cloud server. |
 | [`container-build-guard`](skills/container-build-guard) | Preflights Docker/Podman image builds, checks registry and package-network risks, wraps long builds with controlled logs, and verifies container startup failures. |
 | [`frontend-design-preferences`](skills/frontend-design-preferences) | Personal frontend UI/UX preferences for components, loading states, responsive layouts, and interaction consistency. |
+| [`human-in-the-loop-device-debugging`](skills/human-in-the-loop-device-debugging) | Guides staged debugging for real devices, hardware, audio, sensors, and other issues that require user-observed physical feedback. |
 | [`linear-workflow`](skills/linear-workflow) | Reusable Linear issue workflow for selecting work, moving issues through review states, and marking release-completed issues done. |
 | [`technical-writing-style`](skills/technical-writing-style) | Personal technical blog writing style for practical, evidence-driven, outcome-focused engineering articles. |
 
@@ -44,6 +45,12 @@ Install container build guard:
 
 ```bash
 pnpx skills add MiniJude/skills --skill container-build-guard -g -a codex --copy -y
+```
+
+Install human-in-the-loop device debugging:
+
+```bash
+pnpx skills add MiniJude/skills --skill human-in-the-loop-device-debugging -g -a codex --copy -y
 ```
 
 Install technical writing style:
