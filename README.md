@@ -14,6 +14,7 @@ This repository keeps only reusable personal skills. Project-specific memory, po
 | [`human-in-the-loop-device-debugging`](skills/human-in-the-loop-device-debugging) | Guides staged debugging for real devices, hardware, audio, sensors, and other issues that require user-observed physical feedback. |
 | [`linear-workflow`](skills/linear-workflow) | Reusable Linear issue workflow for selecting work, moving issues through review states, and marking release-completed issues done. |
 | [`technical-writing-style`](skills/technical-writing-style) | Personal technical blog writing style for practical, evidence-driven, outcome-focused engineering articles. |
+| [`ztone`](skills/ztone) | Maintain project records in `.ztone/` and run an independent local board for each project. |
 
 ## Install
 
@@ -72,6 +73,19 @@ Install from a local clone:
 ```bash
 pnpx skills add . --skill '*' -g -a codex --copy -y
 ```
+
+### Link ztone from a Windows checkout
+
+Codex discovers ztone through its user skill directory. To use the checkout directly, run this from the repository root when the user skill path for ztone is available.
+
+```powershell
+$ztoneSource = (Resolve-Path -LiteralPath 'skills/ztone').Path
+$codexSkills = Join-Path $env:USERPROFILE '.agents\skills'
+New-Item -ItemType Directory -Path $codexSkills -Force | Out-Null
+New-Item -ItemType Junction -Path (Join-Path $codexSkills 'ztone') -Target $ztoneSource
+```
+
+Git updates the files in the checkout. Each project keeps its own `.ztone/` records and uses the linked scripts to start, query, or stop its board. [Board commands](skills/ztone/references/progress.md#项目看板只读)
 
 ## Structure
 
