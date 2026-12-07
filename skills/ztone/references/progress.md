@@ -110,11 +110,32 @@ python (Join-Path $ztoneScripts 'maintain.py') archive --dry-run
 - 首页展示 `.ztone/DIRECTION.md`；
 - 顶栏一级菜单：概览 / 需求 PRD / 研究报告 / 技术方案 / 测试与验收；
 - 概览下的「淘金」是无限功能画布：散落的待淘功能、底部整齐的成品架；
-- 左侧二级菜单：概览下是产品方向、淘金、当前状态、问题与欠账、决策记录，以及各目录下的文章；功能清单只作为 AI 数据源，不在看板展示；
+- 概览左侧列出产品方向、淘金、当前状态、问题与欠账、决策记录。其他栏目每篇文章各有一个左侧入口。[看板导航](08-research-and-metadata.md#4-看板行为)
 - 文章页显示 frontmatter 的作者、日期、状态和置信度；
-- Markdown 中的 Mermaid 代码块由本地打包的 Mermaid 渲染；
+- Markdown 图表和视频可以直接在文章内预览；
 - `Ctrl+K` 搜索菜单与正文内容；
 - 看板只读项目记录，不修改 `.ztone`。
+
+### Markdown 图表和视频
+
+用 `mermaid` 或 `pele` 围栏标记图表。看板默认用内置 Pele 渲染，支持流程图、时序图和 `treemap-beta` 等图表。旧 `mermaid` 代码块遇到 Pele 不兼容的语法时会尝试旧渲染器。
+
+图表跟随看板主题。点击图表或「放大预览」会将整张图居中显示。按住左键拖动图表，滚轮以指针位置为中心缩放。预览工具栏可以恢复 100% 并回到中心，右上角的「下载 PNG」会保存整张 Pele 图表和当前配色。
+
+```mermaid
+flowchart LR
+    A[草稿] --> B[审阅] --> C[发布]
+```
+
+用 `![说明](视频地址)` 嵌入播放器。支持 MP4、M4V、WebM、OGV，可以使用 `.ztone/` 内相对于文章的文件路径，或 HTTP/HTTPS 视频文件地址。
+
+```markdown
+![演示录屏](../assets/demo.mp4)
+![远程演示](https://example.com/demo.webm)
+![带空格的文件](<../assets/demo recording.mp4>)
+```
+
+### 启动和停止
 
 ```powershell
 $ztoneBoard = Join-Path $env:USERPROFILE '.agents\skills\ztone\scripts\board\server.py'

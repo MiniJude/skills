@@ -177,24 +177,44 @@ a:hover { text-decoration: none; color: #8af0dd; }
 .doc-meta .dm-conf.high { color: var(--doc-st-done); background: var(--doc-st-done-bg); border-color: transparent; }
 .doc-meta .dm-conf.medium { color: var(--doc-st-hold); background: var(--doc-st-hold-bg); border-color: transparent; }
 .doc-meta .dm-conf.low { color: var(--doc-st-doing); background: var(--doc-st-doing-bg); border-color: transparent; }
-/* mermaid */
-.doc .mermaid-wrap { position: relative; margin: 18px 0; padding: 16px 18px; border: 1px solid var(--doc-line); border-radius: 8px; background: #fffdf9; overflow: auto; cursor: zoom-in; transition: border-color .15s, box-shadow .15s; }
-.doc .mermaid-wrap:hover { border-color: var(--doc-link); box-shadow: 0 4px 18px rgba(70,50,30,.10); }
-.doc .mermaid-wrap svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.doc .mermaid-tip { position: absolute; top: 8px; right: 10px; padding: 2px 7px; border: 1px solid var(--doc-line); border-radius: 4px; background: var(--doc-th-bg); color: var(--doc-muted); font: 10px/1.6 ui-monospace, Consolas, monospace; opacity: .6; transition: opacity .15s; pointer-events: none; }
-.doc .mermaid-wrap:hover .mermaid-tip { opacity: 1; }
-.doc .mermaid-error { margin: 18px 0; padding: 12px 14px; border: 1px solid var(--doc-st-doing); border-radius: 8px; background: var(--doc-st-doing-bg); color: var(--doc-st-doing); font-size: 12px; }
-.doc .mermaid-error pre { margin: 8px 0 0; white-space: pre-wrap; font-size: 11px; }
-.mermaid-modal { position: fixed; inset: 0; z-index: 200; background: rgba(8,10,14,.78); display: flex; align-items: center; justify-content: center; padding: 22px; }
-.mermaid-modal.hidden { display: none; }
-.mermaid-modal .mm-box { width: min(96vw, 1800px); height: min(92vh, 1200px); background: var(--doc-bg); border-radius: 10px; box-shadow: 0 24px 70px rgba(0,0,0,.45); display: flex; flex-direction: column; overflow: hidden; }
-.mermaid-modal .mm-head { height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--doc-line); color: var(--doc-muted); font: 11px ui-monospace, Consolas, monospace; }
-.mermaid-modal .mm-title { color: var(--doc-heading); font-weight: 600; letter-spacing: .08em; }
-.mermaid-modal .mm-actions { margin-left: auto; display: flex; gap: 4px; }
-.mermaid-modal .mm-actions button { width: 30px; height: 26px; border: 1px solid var(--doc-line); border-radius: 5px; background: var(--doc-th-bg); color: var(--doc-ink); cursor: pointer; font-size: 14px; line-height: 1; }
-.mermaid-modal .mm-actions button:hover { border-color: var(--doc-link); color: var(--doc-link); }
-.mermaid-modal .mm-body { flex: 1; overflow: auto; padding: 26px; display: block; background: #fffdf9; }
-.mermaid-modal .mm-body svg { max-width: none; display: block; margin: 0 auto; }
+/* 图表与视频 */
+:root { --diagram-font: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+.pele {
+  --pele-bg: var(--doc-bg); --pele-fg: var(--doc-ink); --pele-muted: var(--doc-muted); --pele-line: var(--doc-muted);
+  --pele-surface: var(--doc-st-doing-bg); --pele-surface-alt: var(--doc-th-bg); --pele-border: var(--doc-link);
+  --pele-accent: var(--doc-link); --pele-critical: var(--today); --pele-font: var(--diagram-font);
+  --pele-series-1: var(--doc-link); --pele-series-2: var(--doc-st-hold); --pele-series-3: #4c638a; --pele-series-4: var(--today);
+  --pele-series-5: #655178; --pele-series-6: var(--doc-st-done); --pele-series-7: #3d6770; --pele-series-8: #775a4b;
+}
+.diagram-wrap { margin: 18px 0; padding: 10px 14px 14px; border: 1px solid var(--doc-line); border-radius: 8px; background: var(--doc-bg); }
+.diagram-plot { overflow: auto; cursor: zoom-in; }
+.diagram-plot > svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.diagram-tools { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.diagram-error { margin: 18px 0; padding: 12px 14px; border: 1px solid var(--doc-st-doing); border-radius: 8px; background: var(--doc-st-doing-bg); color: var(--doc-st-doing); font-size: 12px; }
+.diagram-error pre { margin: 8px 0 0; white-space: pre-wrap; font-size: 11px; }
+.diagram-modal { position: fixed; inset: 0; z-index: 200; background: rgba(8,10,14,.78); display: flex; align-items: center; justify-content: center; padding: 22px; }
+.diagram-modal.hidden { display: none; }
+.diagram-modal .mm-box { width: min(96vw, 1800px); height: min(92vh, 1200px); max-height: 100%; background: var(--doc-bg); border-radius: 10px; box-shadow: 0 24px 70px rgba(0,0,0,.45); display: flex; flex-direction: column; overflow: hidden; }
+.diagram-modal .mm-head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--doc-line); color: var(--doc-muted); font: 11px ui-monospace, Consolas, monospace; }
+.diagram-modal .mm-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--doc-heading); font-weight: 600; letter-spacing: .08em; }
+.diagram-modal .mm-actions { flex: none; margin-left: auto; display: flex; gap: 4px; }
+.diagram-tools button, .mm-actions button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--doc-line); border-radius: 5px; background: var(--doc-th-bg); color: var(--doc-ink); cursor: pointer; }
+.mm-actions button[hidden] { display: none; }
+.diagram-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (pointer: coarse) {
+  .diagram-tools button, .mm-actions button { width: 44px; height: 44px; }
+  .diagram-modal .mm-head { height: 52px; }
+}
+.diagram-tools button:hover:enabled, .mm-actions button:hover:enabled { border-color: var(--doc-link); color: var(--doc-link); }
+.diagram-tools button:disabled, .mm-actions button:disabled { opacity: .6; cursor: wait; }
+.diagram-tools button:focus-visible, .mm-actions button:focus-visible { outline: 2px solid var(--doc-link); outline-offset: 2px; }
+.diagram-export-status { color: var(--today); font: 12px/1.4 var(--diagram-font); }
+.diagram-export-status:empty { display: none; }
+.diagram-modal .mm-body { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--doc-bg); cursor: grab; touch-action: none; user-select: none; }
+.diagram-modal .mm-body.dragging { cursor: grabbing; }
+.diagram-modal .mm-canvas { position: absolute; top: 50%; left: 50%; width: max-content; }
+.diagram-modal .mm-canvas > svg { max-width: none; display: block; }
+.doc-video { display: block; width: 100%; max-height: min(72vh, 680px); margin: 16px 0; border: 1px solid var(--doc-line); border-radius: 8px; background: var(--doc-th-bg); }
 .doc h2 { font-size: 17.5px; margin: 30px 0 10px; color: var(--doc-heading); letter-spacing: -.01em; }
 .doc h3 { font-size: 15px; margin: 22px 0 8px; color: var(--doc-ink); }
 .doc h1, .doc h2, .doc h3 { scroll-margin-top: 18px; }
@@ -274,32 +294,6 @@ pre.raw { background: var(--doc-bg); border: 1px solid var(--doc-line); border-r
 }
 
 /* quality — 测试与验收 */
-.qa-page { max-width: 980px; margin: 0 auto; padding: 4px 0 48px; }
-.qa-eyebrow { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
-.qa-title { margin: 12px 0 8px; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; }
-.qa-sub { margin: 0; max-width: 640px; color: var(--muted); font-size: 13px; line-height: 1.7; }
-.qa-section { margin-top: 30px; }
-.qa-section-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.qa-section-title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .02em; }
-.qa-count { color: var(--faint); font: 11px ui-monospace, Consolas, monospace; }
-.qa-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; margin-top: 14px; }
-.qa-case { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 15px 16px; }
-.qa-case-id { color: var(--faint); font: 10px ui-monospace, Consolas, monospace; letter-spacing: .06em; }
-.qa-case-name { margin: 7px 0 10px; font-size: 14px; line-height: 1.45; font-weight: 650; }
-.qa-case-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.qa-tag { border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--muted); font: 10px ui-monospace, Consolas, monospace; }
-.qa-result { border-radius: 4px; padding: 1px 7px; font-size: 10px; white-space: nowrap; }
-.qa-result.unrun { color: var(--muted); background: var(--todo-soft); }
-.qa-result.pass { color: var(--done); background: var(--done-soft); }
-.qa-result.fail { color: var(--hold); background: var(--hold-soft); }
-.qa-table-wrap { margin-top: 14px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.qa-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.qa-table th, .qa-table td { padding: 9px 12px; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: top; }
-.qa-table th { color: var(--faint); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
-.qa-table tr:last-child td { border-bottom: 0; }
-.qa-table code { color: var(--accent); }
-.qa-empty { margin-top: 14px; padding: 26px 20px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 12.5px; line-height: 1.8; }
-.qa-empty code { color: var(--accent); }
 
 /* gold page — 淘金 */
 .gold-page {
@@ -509,21 +503,31 @@ try { const saved = localStorage.getItem("z2o.theme"); applyTheme(saved && THEME
     <div class="pal-foot"><span>↑↓ 选择</span><span>↵ 打开</span><span>esc 关闭</span></div>
   </div>
 </div>
-<div id="mermaidModal" class="mermaid-modal hidden" onclick="if(event.target===this)closeMermaid()">
-  <div class="mm-box">
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+  <symbol id="diagram-expand-icon" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4"/></symbol>
+  <symbol id="diagram-download-icon" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
+  <symbol id="diagram-minus-icon" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="diagram-plus-icon" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="diagram-reset-icon" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.2 6.5M4 5v6h6"/></symbol>
+  <symbol id="diagram-close-icon" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+</svg>
+<div id="diagramModal" class="diagram-modal hidden" onclick="if(event.target===this)closeDiagram()">
+  <div class="mm-box" role="dialog" aria-modal="true" aria-labelledby="diagramTitle">
     <div class="mm-head">
-      <span class="mm-title">图表预览</span>
+      <span class="mm-title" id="diagramTitle">图表预览</span>
+      <span class="diagram-export-status" role="status"></span>
       <span class="mm-actions">
-        <button type="button" onclick="zoomMermaid(-1)" title="缩小">−</button>
-        <button type="button" onclick="zoomMermaid(1)" title="放大">＋</button>
-        <button type="button" onclick="resetMermaidZoom()" title="恢复 100%">1:1</button>
-        <button type="button" onclick="closeMermaid()" title="关闭">×</button>
+        <button type="button" id="mmDownload" title="下载 PNG" aria-label="下载 PNG" hidden><svg class="diagram-icon" aria-hidden="true"><use href="#diagram-download-icon"/></svg></button>
+        <button type="button" onclick="zoomDiagram(0.8)" title="缩小" aria-label="缩小"><svg class="diagram-icon" aria-hidden="true"><use href="#diagram-minus-icon"/></svg></button>
+        <button type="button" onclick="zoomDiagram(1.25)" title="放大" aria-label="放大"><svg class="diagram-icon" aria-hidden="true"><use href="#diagram-plus-icon"/></svg></button>
+        <button type="button" onclick="setDiagramView(0, 0, 1)" title="恢复 100% 并居中" aria-label="恢复 100% 并居中"><svg class="diagram-icon" aria-hidden="true"><use href="#diagram-reset-icon"/></svg></button>
+        <button type="button" id="mmClose" onclick="closeDiagram()" title="关闭" aria-label="关闭"><svg class="diagram-icon" aria-hidden="true"><use href="#diagram-close-icon"/></svg></button>
       </span>
     </div>
-    <div class="mm-body" id="mmBody"></div>
+    <div class="mm-body" id="mmBody"><div class="mm-canvas" id="mmCanvas"></div></div>
   </div>
 </div>
-<script src="/vendor/mermaid.min.js"></script>
+<script src="/vendor/pele.global.js"></script>
 <script>
 "use strict";
 const P = ".ztone/progress/";
@@ -531,13 +535,10 @@ const DIRECTION = ".ztone/DIRECTION.md";
 const HIDDEN_UI_FILES = new Set([
   P + "features.md",
   ".ztone/evals/README.md",
-  ".ztone/evals/golden-cases.md",
   ".ztone/evals/rubric.md",
   ".ztone/evals/reports/README.md",
-  ".ztone/evidence/README.md",
   ".ztone/evidence/acceptance/README.md",
 ]);
-const QUALITY_TAGS = { routing: "路由", outline: "大纲", export: "导出" };
 const ST = { done: "完成", doing: "进行中", todo: "待办", hold: "搁置" };
 const TOP_LEVELS = [
   { id: "overview", label: "概览" },
@@ -653,24 +654,49 @@ function parseTables(md) {
   }
   return out;
 }
+const VIDEO_FILE = /\.(?:mp4|m4v|webm|ogv)$/i;
+
 function resolveLink(base, href) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("#") || href.startsWith("/")) return null;
+  let pathname;
+  try { pathname = decodeURIComponent(href.split(/[?#]/)[0]); } catch { return null; }
   const parts = base.split("/").slice(0, -1);
-  for (const seg of decodeURIComponent(href.split("#")[0]).split("/")) {
+  for (const seg of pathname.split("/")) {
     if (seg === "..") parts.pop(); else if (seg && seg !== ".") parts.push(seg);
   }
   return parts.join("/");
 }
+function localVideoUrl(path) { return "/api/video?path=" + encodeURIComponent(path); }
+function videoUrl(href, localPath) {
+  if (localPath !== null) {
+    if (!VIDEO_FILE.test(localPath) || !has(localPath)) return null;
+    const fragment = href.indexOf("#");
+    return localVideoUrl(localPath) + (fragment < 0 ? "" : href.slice(fragment));
+  }
+  if (!/^https?:\/\//i.test(href)) return null;
+  try {
+    const url = new URL(href);
+    return VIDEO_FILE.test(url.pathname) ? url.href : null;
+  } catch { return null; }
+}
+function videoHtml(src, label) {
+  return `<video class="doc-video" controls playsinline preload="metadata" src="${esc(src)}" aria-label="${label || "视频"}"><a href="${esc(src)}">打开视频</a></video>`;
+}
 function inline(s, base) {
   const keep = [];
-  s = s.replace(/`([^`]+)`/g, (_, c) => { keep.push("<code>" + esc(c) + "</code>"); return "\u0000" + (keep.length - 1) + "\u0000"; });
+  const stash = (html) => "\u0000" + (keep.push(html) - 1) + "\u0000";
+  s = s.replace(/`([^`]+)`/g, (_, c) => stash("<code>" + esc(c) + "</code>"));
   s = esc(s);
-  s = s.replace(/!?\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\)/g, (m, t, u) => {
-    u = u.replace(/&amp;/g, "&");
-    const rel = resolveLink(base || "", u);
-    if (rel !== null) return has(rel) ? `<a href="#f=${encodeURIComponent(rel)}">${t}</a>` : `<span title="${esc(u)}">${t}</span>`;
-    if (/^(https?:|mailto:)/i.test(u)) return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`;
-    return t;
+  s = s.replace(/!?\[([^\]]*)\]\((?:&lt;(.*?)&gt;|([^)\s]+))(?:\s+&quot;[^)]*&quot;)?\)/g, (match, label, enclosed, bare) => {
+    const href = (enclosed ?? bare).replace(/&amp;/g, "&");
+    const rel = resolveLink(base || "", href);
+    if (match.startsWith("!")) {
+      const src = videoUrl(href, rel);
+      if (src) return stash(videoHtml(src, label));
+    }
+    if (rel !== null) return has(rel) ? `<a href="#f=${encodeURIComponent(rel)}">${label}</a>` : `<span title="${esc(href)}">${label}</span>`;
+    if (/^(https?:|mailto:)/i.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    return label;
   });
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/~~([^~]+)~~/g, "<del>$1</del>");
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
@@ -703,7 +729,7 @@ function md2html(md, base) {
       const buf = []; i++;
       while (i < L.length && !/^```/.test(L[i])) buf.push(L[i++]);
       i++;
-      if (lang === "mermaid") html += '<div class="mermaid">' + esc(buf.join("\n")) + "</div>";
+      if (lang === "mermaid" || lang === "pele") html += `<div class="diagram-source" data-diagram="${lang}">${esc(buf.join("\n"))}</div>`;
       else html += "<pre><code" + (lang ? ' class="language-' + esc(lang) + '"' : "") + ">" + esc(buf.join("\n")) + "</code></pre>";
       continue;
     }
@@ -743,13 +769,30 @@ function md2html(md, base) {
   return html;
 }
 
-/* ---------- Mermaid 图表 ---------- */
-let mermaidInited = false;
-function initMermaid() {
-  if (mermaidInited || !window.mermaid) return;
-  window.mermaid.initialize({
+/* ---------- 图表 ---------- */
+let mermaidLoader;
+function loadMermaid() {
+  if (!mermaidLoader) {
+    mermaidLoader = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/vendor/mermaid.min.js";
+      script.onload = () => resolve(window.mermaid);
+      script.onerror = () => { script.remove(); reject(new Error("Mermaid 库未能加载")); };
+      document.head.appendChild(script);
+    }).then((mermaid) => {
+      initMermaid(mermaid);
+      return mermaid;
+    }).catch((error) => {
+      mermaidLoader = null;
+      throw error;
+    });
+  }
+  return mermaidLoader;
+}
+function initMermaid(mermaid) {
+  mermaid.initialize({
     startOnLoad: false,
-    securityLevel: "loose",
+    securityLevel: "strict",
     theme: "base",
     themeVariables: {
       fontFamily: '"Noto Sans SC", "Manrope", "Microsoft YaHei", sans-serif',
@@ -769,65 +812,204 @@ function initMermaid() {
     },
     flowchart: { htmlLabels: true, curve: "basis", useMaxWidth: true }
   });
-  mermaidInited = true;
 }
-async function renderMermaid(root) {
-  const nodes = [...root.querySelectorAll(".mermaid")];
-  if (!nodes.length) return;
-  if (!window.mermaid) {
-    nodes.forEach((n) => { n.classList.add("mermaid-error"); n.textContent = "Mermaid 库未加载，无法渲染图表。"; });
-    return;
-  }
-  initMermaid();
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i], code = (node.textContent || "").trim();
+let diagramId = 0;
+function renderPele(source) {
+  if (!window.pele) throw new Error("Pele 库未能加载");
+  const fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--diagram-font").trim();
+  return window.pele.render(source, { fontFamily, idPrefix: "ztone-diagram-" + ++diagramId, linkRel: "noopener noreferrer" }).svg;
+}
+async function renderDiagrams(root) {
+  const nodes = [...root.querySelectorAll(".diagram-source")];
+  const title = $("title").textContent.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim().slice(0, 80) || "ztone";
+  for (const [index, node] of nodes.entries()) {
+    const source = node.textContent.trim();
     try {
-      const id = "mmd-" + i + "-" + Math.random().toString(36).slice(2, 8);
-      const out = await window.mermaid.render(id, code);
-      const wrap = document.createElement("div");
-      wrap.className = "mermaid-wrap";
-      wrap.innerHTML = out.svg + '<span class="mermaid-tip">点击放大</span>';
+      let svgMarkup, usedPele = true;
+      try {
+        svgMarkup = renderPele(source);
+      } catch (error) {
+        if (node.dataset.diagram !== "mermaid" || error.code === "limit") throw error;
+        const mermaid = await loadMermaid();
+        svgMarkup = (await mermaid.render("ztone-mermaid-" + ++diagramId, source)).svg;
+        usedPele = false;
+      }
+      const wrap = document.createElement("figure");
+      wrap.className = "diagram-wrap";
+      wrap.innerHTML = `<div class="diagram-tools">
+        <span class="diagram-export-status" role="status"></span>
+        <button type="button" class="diagram-preview" title="放大预览" aria-label="放大预览"><svg class="diagram-icon" aria-hidden="true"><use href="#diagram-expand-icon"/></svg></button>
+        ${usedPele ? '<button type="button" class="diagram-download" title="下载 PNG" aria-label="下载 PNG"><svg class="diagram-icon" aria-hidden="true"><use href="#diagram-download-icon"/></svg></button>' : ""}
+      </div><div class="diagram-plot">${svgMarkup}</div>`;
+      const plot = wrap.querySelector(".diagram-plot");
+      const svg = plot.querySelector("svg");
+      const preview = wrap.querySelector(".diagram-preview");
+      const filename = `${title}-图表-${index + 1}.png`;
+      preview.onclick = () => openDiagram(svg, usedPele ? source : null, filename, preview);
+      plot.onclick = (event) => { if (!event.target.closest("a")) preview.click(); };
+      const download = wrap.querySelector(".diagram-download");
+      if (download) download.onclick = () => downloadDiagram(svg, filename, download);
       node.replaceWith(wrap);
-      if (out.bindFunctions) out.bindFunctions(wrap);
-    } catch (e) {
-      node.classList.add("mermaid-error");
-      node.innerHTML = '<div>Mermaid 渲染失败：' + esc(e && e.message ? e.message : String(e)) + "</div><pre>" + esc(code) + "</pre>";
+    } catch (error) {
+      node.className = "diagram-error";
+      const message = document.createElement("div");
+      message.textContent = "图表渲染失败：" + error.message;
+      const code = document.createElement("pre");
+      code.textContent = source;
+      node.replaceChildren(message, code);
     }
   }
 }
-let mmScale = 1, mmBaseW = 1200, mmBaseH = 700;
-function applyMermaidZoom() {
-  const svg = $("mmBody") && $("mmBody").querySelector("svg");
-  if (!svg) return;
-  svg.style.width = (mmBaseW * mmScale) + "px";
-  svg.style.height = (mmBaseH * mmScale) + "px";
+async function embedDiagramImages(svg) {
+  await Promise.all(Array.from(svg.querySelectorAll("image"), async (image) => {
+    const href = image.getAttribute("href") || image.getAttribute("xlink:href");
+    if (!href || href.startsWith("data:")) return;
+    const response = await fetch(href, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error("图表中的图片无法读取");
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/")) throw new Error("图表中的文件不是图片");
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    image.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
+    image.setAttribute("href", data);
+  }));
 }
-function openMermaid(svg) {
-  const body = $("mmBody");
-  if (!body) return;
-  const clone = svg.cloneNode(true);
-  clone.removeAttribute("style");
-  const vb = svg.viewBox && svg.viewBox.baseVal;
-  mmBaseW = vb && vb.width ? vb.width : (svg.getBoundingClientRect().width || 1200);
-  mmBaseH = vb && vb.height ? vb.height : (svg.getBoundingClientRect().height || 700);
-  clone.setAttribute("width", mmBaseW);
-  clone.setAttribute("height", mmBaseH);
+async function downloadDiagram(svg, filename, button) {
+  const status = button.closest(".diagram-tools, .mm-head").querySelector(".diagram-export-status");
+  button.disabled = true;
+  status.textContent = "";
+  let svgUrl;
+  try {
+    const { width, height } = svg.viewBox.baseVal;
+    const scale = Math.min(2, 4096 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    const clone = svg.cloneNode(true);
+    const styles = getComputedStyle(svg);
+    for (const property of Array.from(styles)) {
+      if (property.startsWith("--pele-")) clone.style.setProperty(property, styles.getPropertyValue(property));
+    }
+    clone.style.removeProperty("max-width");
+    clone.style.removeProperty("width");
+    clone.style.removeProperty("height");
+    clone.setAttribute("width", width);
+    clone.setAttribute("height", height);
+    context.fillStyle = styles.getPropertyValue("--pele-bg").trim();
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    await embedDiagramImages(clone);
+    svgUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
+    const image = new Image();
+    image.src = svgUrl;
+    await image.decode();
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!png) throw new Error("PNG 生成失败");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(png);
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (error) {
+    status.textContent = "PNG 下载失败";
+    console.error(error);
+  } finally {
+    if (svgUrl) URL.revokeObjectURL(svgUrl);
+    button.disabled = false;
+  }
+}
+const diagramBody = $("mmBody");
+const diagramCanvas = $("mmCanvas");
+let diagramView = { offsetX: 0, offsetY: 0, scale: 1 };
+let diagramMinScale = 0.02, diagramOpener, diagramDrag;
+function setDiagramView(offsetX, offsetY, scale) {
+  diagramView = { offsetX, offsetY, scale };
+  diagramCanvas.style.transform = `translate(-50%, -50%) translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+}
+function zoomDiagram(factor, anchorX = 0, anchorY = 0) {
+  const { offsetX, offsetY, scale } = diagramView;
+  const next = Math.max(diagramMinScale, Math.min(4, scale * factor));
+  const ratio = next / scale;
+  setDiagramView(anchorX + (offsetX - anchorX) * ratio, anchorY + (offsetY - anchorY) * ratio, next);
+}
+function stopDiagramDrag() {
+  if (!diagramDrag) return;
+  const { pointerId } = diagramDrag;
+  diagramDrag = null;
+  diagramBody.classList.remove("dragging");
+  if (diagramBody.hasPointerCapture(pointerId)) diagramBody.releasePointerCapture(pointerId);
+}
+diagramBody.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || diagramDrag || event.target.closest("a")) return;
+  diagramBody.setPointerCapture(event.pointerId);
+  diagramDrag = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY };
+  diagramBody.classList.add("dragging");
+  event.preventDefault();
+});
+diagramBody.addEventListener("pointermove", (event) => {
+  if (diagramDrag?.pointerId !== event.pointerId) return;
+  const zoom = bodyZoom();
+  const deltaX = (event.clientX - diagramDrag.clientX) / zoom;
+  const deltaY = (event.clientY - diagramDrag.clientY) / zoom;
+  diagramDrag.clientX = event.clientX;
+  diagramDrag.clientY = event.clientY;
+  setDiagramView(diagramView.offsetX + deltaX, diagramView.offsetY + deltaY, diagramView.scale);
+});
+diagramBody.addEventListener("lostpointercapture", (event) => {
+  if (diagramDrag?.pointerId === event.pointerId) stopDiagramDrag();
+});
+diagramBody.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  let unit = 1;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) unit = 16;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) unit = diagramBody.clientHeight;
+  if (!event.deltaY) return;
+  const { left, top, width, height } = diagramBody.getBoundingClientRect();
+  const zoom = bodyZoom();
+  const anchorX = (event.clientX - left - width / 2) / zoom;
+  const anchorY = (event.clientY - top - height / 2) / zoom;
+  zoomDiagram(Math.exp(-event.deltaY * unit * 0.002), anchorX, anchorY);
+}, { passive: false });
+function openDiagram(svg, source, filename, opener) {
+  if (source !== null) diagramCanvas.innerHTML = renderPele(source);
+  else diagramCanvas.replaceChildren(svg.cloneNode(true));
+  const clone = diagramCanvas.querySelector("svg");
+  const viewBox = clone.viewBox.baseVal;
+  const width = viewBox.width || svg.clientWidth || 1200;
+  const height = viewBox.height || svg.clientHeight || 700;
+  clone.style.width = width + "px";
+  clone.style.height = height + "px";
   clone.style.maxWidth = "none";
-  body.innerHTML = "";
-  body.appendChild(clone);
-  $("mermaidModal").classList.remove("hidden");
-  const availW = Math.max(320, body.clientWidth - 52);
-  const availH = Math.max(240, body.clientHeight - 52);
-  mmScale = Math.min(1, availW / mmBaseW, availH / mmBaseH);
-  mmScale = Math.max(0.35, mmScale);
-  applyMermaidZoom();
+  const modal = $("diagramModal");
+  const download = $("mmDownload");
+  modal.querySelector(".diagram-export-status").textContent = "";
+  download.hidden = source === null;
+  download.onclick = source === null ? null : () => downloadDiagram(clone, filename, download);
+  modal.classList.remove("hidden");
+  const padding = 26;
+  const availableWidth = Math.max(1, diagramBody.clientWidth - 2 * padding);
+  const availableHeight = Math.max(1, diagramBody.clientHeight - 2 * padding);
+  const fit = Math.min(1, availableWidth / width, availableHeight / height);
+  diagramMinScale = Math.min(0.02, fit);
+  setDiagramView(0, 0, fit);
+  diagramOpener = opener;
+  $("mmClose").focus({ preventScroll: true });
 }
-function zoomMermaid(d) {
-  mmScale = Math.max(0.3, Math.min(4, mmScale + d * 0.2));
-  applyMermaidZoom();
+function closeDiagram() {
+  const modal = $("diagramModal");
+  if (modal.classList.contains("hidden")) return;
+  modal.classList.add("hidden");
+  stopDiagramDrag();
+  diagramCanvas.replaceChildren();
+  $("mmDownload").onclick = null;
+  if (diagramOpener?.isConnected) diagramOpener.focus({ preventScroll: true });
+  diagramOpener = null;
 }
-function resetMermaidZoom() { mmScale = 1; applyMermaidZoom(); }
-function closeMermaid() { const m = $("mermaidModal"); if (m) m.classList.add("hidden"); }
 
 /* ---------- 产品方向首页 ---------- */
 function parseDirection(md) {
@@ -1045,58 +1227,10 @@ function initGold() {
   };
 }
 
-/* ---------- 测试与验收 ---------- */
-function parseQualityCases(md) {
-  const table = md ? parseTables(md).find((t) => t.head.includes("用例")) : null;
-  if (!table) return [];
-  return table.rows.map((r) => ({
-    id: r["ID"] || "",
-    name: r["用例"] || "",
-    input: r["输入"] || "",
-    expected: r["期望"] || "",
-    tags: r["标签"] || "",
-    result: r["最近结果"] || "未运行",
-  })).filter((c) => c.name);
-}
-function qualityResultClass(result) {
-  return result === "通过" ? "pass" : result === "失败" ? "fail" : "unrun";
-}
-function qualityTag(tag) { return QUALITY_TAGS[tag] || tag || "未分类"; }
-function parseEvidence(md) {
-  const table = md ? parseTables(md).find((t) => t.head.includes("需求 / 功能")) : null;
-  if (!table) return [];
-  return table.rows.map((r) => ({
-    id: r["ID"] || "",
-    feature: r["需求 / 功能"] || "",
-    type: r["类型"] || "",
-    result: r["结果"] || "",
-    baseline: r["运行基线"] || "",
-    path: r["证据路径"] || "",
-    issue: r["关联问题"] || "",
-  })).filter((e) => e.id || e.feature);
-}
-async function viewQuality() {
+function viewEmptyQuality() {
   $("title").textContent = "测试与验收";
   $("tpath").textContent = ".ztone/evals · .ztone/evidence";
-  const [casesMd, evidenceMd] = await Promise.all([
-    has(".ztone/evals/golden-cases.md") ? getText(".ztone/evals/golden-cases.md") : null,
-    has(".ztone/evidence/README.md") ? getText(".ztone/evidence/README.md") : null,
-  ]);
-  const cases = parseQualityCases(casesMd || "");
-  const evidence = parseEvidence(evidenceMd || "");
-  const caseHtml = cases.length ? `<div class="qa-cases">${cases.map((c) => `<div class="qa-case" title="${esc(c.input)} → ${esc(c.expected)}">
-    <div class="qa-case-id">${esc(c.id)}</div>
-    <div class="qa-case-name">${esc(c.name)}</div>
-    <div class="qa-case-meta"><span class="qa-tag">${esc(qualityTag(c.tags))}</span><span class="qa-result ${qualityResultClass(c.result)}">${esc(c.result)}</span></div>
-  </div>`).join("")}</div>` : `<div class="qa-empty">还没有回归用例。让 AI 在 <code>.ztone/evals/golden-cases.md</code> 里补最重要、最容易回归的几条。</div>`;
-  const evidenceHtml = evidence.length ? `<div class="qa-table-wrap"><table class="qa-table"><thead><tr><th>ID</th><th>需求 / 功能</th><th>类型</th><th>结果</th><th>运行基线</th><th>证据路径</th><th>关联问题</th></tr></thead><tbody>${evidence.map((e) => `<tr><td><code>${esc(e.id)}</code></td><td>${esc(e.feature)}</td><td>${esc(e.type)}</td><td>${esc(e.result)}</td><td>${esc(e.baseline)}</td><td>${esc(e.path)}</td><td>${esc(e.issue)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="qa-empty">还没有验收证据。完成 P0 功能或准备发布时，把测试命令、截图、导出文件登记到 <code>.ztone/evidence/README.md</code>。</div>`;
-  return `<div class="shell"><div class="qa-page">
-    <div class="qa-eyebrow">回归与验收</div>
-    <h1 class="qa-title">测试与验收</h1>
-    <p class="qa-sub">先看用例，再看证据。细节和评分规则留给 AI 读取，页面只呈现你真正需要扫一眼的东西。</p>
-    <section class="qa-section"><div class="qa-section-head"><h2 class="qa-section-title">回归用例</h2><span class="qa-count">${cases.length} 条</span></div>${caseHtml}</section>
-    <section class="qa-section"><div class="qa-section-head"><h2 class="qa-section-title">验收证据</h2><span class="qa-count">${evidence.length} 条</span></div>${evidenceHtml}</section>
-  </div></div>`;
+  return '<div class="shell"><div class="empty">暂无测试与验收文章。将用例或验收记录写入 <code>.ztone/evals/</code> 或 <code>.ztone/evidence/</code>。</div></div>';
 }
 
 /* ---------- 文件 ---------- */
@@ -1109,6 +1243,9 @@ async function viewFile(path) {
   const url = "/api/file?path=" + encodeURIComponent(path);
   if (!f.text) {
     $("title").textContent = item ? item.label : path.split("/").pop();
+    if (VIDEO_FILE.test(path)) {
+      return `<div class="shell"><div class="doc">${videoHtml(localVideoUrl(path), esc($("title").textContent))}<p><a href="${url}">下载视频</a></p></div></div>`;
+    }
     return `<div class="shell"><div class="empty">这类文件不能在线预览。<br><a href="${url}">下载 ${esc(path.split("/").pop())}</a>（${(f.size / 1024).toFixed(1)} KB）</div></div>`;
   }
   const text = (await getText(path)) || "";
@@ -1309,8 +1446,8 @@ function mdLabel(path, fallback) {
   return fallback;
 }
 function collectionItems(top, prefix, group) {
-  return tree.files
-    .filter((f) => f.text && /\.(md|markdown)$/i.test(f.path) && f.path.startsWith(prefix))
+  return mdFiles()
+    .filter((file) => file.path.startsWith(prefix))
     .sort((a, b) => (b.mtime || 0) - (a.mtime || 0))
     .map((f) => ({
       top,
@@ -1326,12 +1463,13 @@ function navItems() {
     { top: "overview", href: "#f=" + P + "STATUS.md", label: "当前状态", group: "进度" },
     { top: "overview", href: "#f=" + P + "issues.md", label: "问题与欠账", group: "进度" },
     { top: "overview", href: "#f=.ztone/decisions.md", label: "决策记录", group: "资料" },
-    { top: "quality", href: "#quality", label: "测试与验收", group: "质量" },
-  ].filter((i) => i.href === "#direction" || i.href === "#gold" || i.href === "#quality" || has(i.href.slice(3)));
+  ].filter((item) => item.href === "#direction" || item.href === "#gold" || has(item.href.slice(3)));
   return arr
     .concat(collectionItems("prd", ".ztone/prd/", "需求"))
     .concat(collectionItems("research", ".ztone/research/", "研究"))
-    .concat(collectionItems("tech", ".ztone/docs/", "技术"));
+    .concat(collectionItems("tech", ".ztone/docs/", "技术"))
+    .concat(collectionItems("quality", ".ztone/evals/", "测试与验收"))
+    .concat(collectionItems("quality", ".ztone/evidence/", "测试与验收"));
 }
 function currentHash() {
   const h = location.hash || "#direction";
@@ -1355,8 +1493,9 @@ function renderTopNav() {
   let h = "";
   for (const t of TOP_LEVELS) {
     const items = topItems(t.id);
-    if (!items.length) continue;
-    h += `<a class="topnav-item${active === t.id ? " on" : ""}" href="${items[0].href}" data-top="${t.id}">${esc(t.label)}</a>`;
+    const href = items[0]?.href || (t.id === "quality" ? "#quality" : "");
+    if (!href) continue;
+    h += `<a class="topnav-item${active === t.id ? " on" : ""}" href="${esc(href)}" data-top="${t.id}">${esc(t.label)}</a>`;
   }
   $("topnav").innerHTML = h;
 }
@@ -1372,7 +1511,8 @@ function renderNav() {
       g = it.group;
       if (g !== (topDef ? topDef.label : "")) h += `<div class="nav-title">${esc(g)}</div>`;
     }
-    h += `<a class="nav-item${cur === it.href ? " on" : ""}" href="${it.href}"><span class="idx">${i + 1}</span>${esc(it.label)}</a>`;
+    const selected = cur === it.href;
+    h += `<a class="nav-item${selected ? " on" : ""}" href="${esc(it.href)}"${selected ? ' aria-current="page"' : ""}><span class="idx">${i + 1}</span>${esc(it.label)}</a>`;
   });
   $("nav").innerHTML = h;
 }
@@ -1381,20 +1521,26 @@ function renderNav() {
 async function render(keepScroll) {
   const view = $("view");
   const keep = keepScroll ? { y: view.scrollTop } : null;
-  let hash = location.hash || "#direction";
-  try { hash = decodeURIComponent(hash); } catch (e) {}
+  let hash = currentHash();
+  if (hash === "#quality") {
+    const firstArticle = topItems("quality")[0];
+    if (firstArticle) {
+      history.replaceState(history.state, "", firstArticle.href);
+      hash = firstArticle.href;
+    }
+  }
   renderTopNav();
   renderNav();
   let html;
   if (hash === "#direction") html = await viewDirection();
   else if (hash === "#gold") html = await viewGold();
-  else if (hash === "#quality") html = await viewQuality();
+  else if (hash === "#quality") html = viewEmptyQuality();
   else if (hash.startsWith("#f=")) html = await viewFile(hash.slice(3));
   else html = await viewGold();
   if (goldCleanup) { goldCleanup(); goldCleanup = null; }
   view.innerHTML = html;
-  closeMermaid();
-  await renderMermaid(view);
+  closeDiagram();
+  await renderDiagrams(view);
   view.scrollTop = keep ? keep.y : 0;
   if ($("goldPage")) initGold();
   else if ($("docLayout")) initDocToc();
@@ -1505,9 +1651,9 @@ function palKey(e) {
   else if (e.key === "Escape") closePalette();
 }
 document.addEventListener("keydown", (e) => {
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  const typing = /^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(document.activeElement.tagName);
   if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.altKey && e.key.toLowerCase() === "k")) { e.preventDefault(); $("palette").classList.contains("hidden") ? openPalette() : closePalette(); return; }
-  if (!typing && e.key === "Escape") { closePalette(); closeMermaid(); }
+  if (!typing && e.key === "Escape") { closePalette(); closeDiagram(); }
   if (typing) return;
   const items = topItems(activeTop(currentHash()));
   if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && items.length) {
@@ -1526,11 +1672,6 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".theme-wrap")) closeThemePop();
-  const mm = e.target.closest(".mermaid-wrap");
-  if (mm) {
-    const svg = mm.querySelector("svg");
-    if (svg) { openMermaid(svg); return; }
-  }
   const row = e.target.closest(".g-row.ms .g-left");
   if (!row) return;
   const k = row.parentElement.dataset.ms;

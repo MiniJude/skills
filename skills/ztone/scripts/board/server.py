@@ -7,6 +7,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -24,7 +25,7 @@ sys.path.insert(0, str(HERE.parent))
 from project_root import DOC_DIR, find_root
 
 APP = "ztone-board"
-BOARD_VERSION = "0.7"
+BOARD_VERSION = "0.8"
 LOOPBACK = "127.0.0.1"
 DEFAULT_PORT = 4780
 PORT_TRIES = 20
@@ -36,6 +37,7 @@ TEXT_EXT = {
 }
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", ".run"}
 MAX_TEXT_BYTES = 2 * 1024 * 1024
+VIDEO_TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg"}
 
 
 def list_files(root: Path) -> list[dict]:
@@ -88,6 +90,25 @@ def safe_path(root: Path, rel: str) -> Path | None:
     return None
 
 
+def video_range(header: str, size: int) -> tuple[int, int] | None:
+    match = re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", header.strip(), re.IGNORECASE)
+    if not match:
+        return None
+    first, last = match.groups()
+    try:
+        if first:
+            start = int(first)
+            end = min(int(last), size - 1) if last else size - 1
+        elif last:
+            start = max(0, size - int(last))
+            end = size - 1
+        else:
+            return None
+    except ValueError:
+        return None
+    return (start, end) if start <= end else None
+
+
 def make_handler(root: Path, instance_id: str):
     class Handler(BaseHTTPRequestHandler):
         server_version = APP
@@ -95,17 +116,56 @@ def make_handler(root: Path, instance_id: str):
         def log_message(self, *args):  # 安静运行
             pass
 
-        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
+        def _send_headers(self, code: int, length: int, ctype: str, extra: dict | None = None):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(length))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
+
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
+            self._send_headers(code, len(body), ctype, extra)
             if self.command != "HEAD":
                 self.wfile.write(body)
+
+        def _send_video(self, path: Path, ctype: str):
+            try:
+                stream = path.open("rb")
+            except OSError:
+                self._json({"error": "not found"}, 404)
+                return
+            with stream:
+                size = os.fstat(stream.fileno()).st_size
+                headers = {"Accept-Ranges": "bytes"}
+                request_range = self.headers.get("Range") if self.command == "GET" else None
+                if request_range is None:
+                    start, length, status = 0, size, 200
+                else:
+                    bounds = video_range(request_range, size)
+                    if bounds is None:
+                        headers["Content-Range"] = f"bytes */{size}"
+                        self._send_headers(416, 0, ctype, headers)
+                        return
+                    start, end = bounds
+                    length, status = end - start + 1, 206
+                    headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+
+                try:
+                    self._send_headers(status, length, ctype, headers)
+                    if self.command == "HEAD":
+                        return
+                    stream.seek(start)
+                    while length:
+                        chunk = stream.read(min(length, 128 * 1024))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        length -= len(chunk)
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                    return
 
         def _json(self, obj, code: int = 200):
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
@@ -156,12 +216,18 @@ def make_handler(root: Path, instance_id: str):
                 files = list_files(root)
                 version = tree_version(files)
                 self._json({"project": root.name, "dir": DOC_DIR, "dirs": list(DOC_DIRS), "files": files, "version": version})
-            elif url.path == "/api/file":
+            elif url.path in ("/api/file", "/api/video"):
                 p = safe_path(root, (q.get("path") or [""])[0])
                 if p is None:
                     self._json({"error": "not found"}, 404)
                     return
-                if p.suffix.lower() in TEXT_EXT:
+                suffix = p.suffix.lower()
+                if url.path == "/api/video":
+                    if suffix in VIDEO_TYPES:
+                        self._send_video(p, VIDEO_TYPES[suffix])
+                    else:
+                        self._json({"error": "not a video"}, 415)
+                elif suffix in TEXT_EXT:
                     data = p.read_bytes()[:MAX_TEXT_BYTES]
                     self._send(200, data, "text/plain; charset=utf-8")
                 else:
