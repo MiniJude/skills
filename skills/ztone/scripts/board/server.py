@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parent))
 from project_root import DOC_DIR, find_root
 
 APP = "ztone-board"
-BOARD_VERSION = "0.8"
+BOARD_VERSION = "0.9"
 LOOPBACK = "127.0.0.1"
 DEFAULT_PORT = 4780
 PORT_TRIES = 20
@@ -38,6 +38,22 @@ TEXT_EXT = {
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", ".run"}
 MAX_TEXT_BYTES = 2 * 1024 * 1024
 VIDEO_TYPES = {".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg"}
+PAGE_TYPES = {
+    ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8", ".vtt": "text/vtt; charset=utf-8",
+    ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp",
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".woff": "font/woff", ".woff2": "font/woff2",
+}
+PAGE_POLICY = (
+    "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self' data:; media-src 'self'; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+)
+
+
+def project_name(root: Path) -> str:
+    return root.name or root.anchor
 
 
 def list_files(root: Path) -> list[dict]:
@@ -88,6 +104,18 @@ def safe_path(root: Path, rel: str) -> Path | None:
             return None
         return p if p.is_file() else None
     return None
+
+
+def page_asset(root: Path, relative: str) -> Path | None:
+    page_dir = root / DOC_DIR / "pages"
+    path = safe_path(root, f"{DOC_DIR}/pages/{relative}")
+    if path is None:
+        return None
+    try:
+        path.relative_to(page_dir.resolve())
+    except ValueError:
+        return None
+    return path
 
 
 def video_range(header: str, size: int) -> tuple[int, int] | None:
@@ -170,6 +198,27 @@ def make_handler(root: Path, instance_id: str):
         def _json(self, obj, code: int = 200):
             self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
+        def _send_page_asset(self, relative: str):
+            path = page_asset(root, relative)
+            if path is None:
+                self._json({"error": "not found"}, 404)
+                return
+            suffix = path.suffix.lower()
+            if suffix in VIDEO_TYPES:
+                self._send_video(path, VIDEO_TYPES[suffix])
+                return
+            ctype = PAGE_TYPES.get(suffix)
+            if ctype is None:
+                self._json({"error": "not found"}, 404)
+                return
+            try:
+                body = path.read_bytes()
+            except OSError:
+                self._json({"error": "not found"}, 404)
+                return
+            headers = {"Content-Security-Policy": PAGE_POLICY} if suffix in (".html", ".svg") else None
+            self._send(200, body, ctype, headers)
+
         def do_HEAD(self):
             self.do_GET()
 
@@ -178,6 +227,8 @@ def make_handler(root: Path, instance_id: str):
             q = urllib.parse.parse_qs(url.query)
             if url.path in ("/", "/index.html"):
                 self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
+            elif url.path.startswith("/pages/"):
+                self._send_page_asset(urllib.parse.unquote(url.path[len("/pages/"):]))
             elif url.path in ("/logo.png", "/favicon.ico"):
                 self._send(200, (HERE / "logo.png").read_bytes(), "image/png")
             elif url.path == "/logo-lockup.svg":
@@ -215,7 +266,10 @@ def make_handler(root: Path, instance_id: str):
             elif url.path == "/api/tree":
                 files = list_files(root)
                 version = tree_version(files)
-                self._json({"project": root.name, "dir": DOC_DIR, "dirs": list(DOC_DIRS), "files": files, "version": version})
+                self._json({
+                    "project": project_name(root), "dir": DOC_DIR,
+                    "dirs": list(DOC_DIRS), "files": files, "version": version,
+                })
             elif url.path in ("/api/file", "/api/video"):
                 p = safe_path(root, (q.get("path") or [""])[0])
                 if p is None:
@@ -390,7 +444,8 @@ def bind_board(root: Path, preferred_port: int, instance_id: str) -> Server:
 
 
 def announce(info: dict, args, note: str) -> None:
-    url = board_url(info["port"])
+    query = urllib.parse.urlencode({"project": project_name(Path(info["root"]))})
+    url = f"{board_url(info['port'])}?{query}"
     if args.url_file:
         write_text_atomic(Path(args.url_file), url, encoding="ascii")
     print(f"{note} {url}", flush=True)

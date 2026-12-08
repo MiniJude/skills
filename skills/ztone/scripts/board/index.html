@@ -76,6 +76,9 @@ a:hover { text-decoration: none; color: #8af0dd; }
 @keyframes enter { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 .shell { max-width: 1180px; margin: 0 auto; }
 .shell.wide { max-width: none; }
+.project-page { display: block; border: 0; width: 100%; height: 100%; background: var(--doc-bg); }
+#view:has(> .project-page) { padding: 0; overflow: hidden; }
+.doc .project-page { height: min(760px, 76vh); margin: 16px 0; border: 1px solid var(--doc-line); border-radius: 10px; }
 
 /* direction home */
 .dir-eyebrow { font-size: 10px; letter-spacing: .2em; color: var(--accent); text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
@@ -532,6 +535,7 @@ try { const saved = localStorage.getItem("z2o.theme"); applyTheme(saved && THEME
 "use strict";
 const P = ".ztone/progress/";
 const DIRECTION = ".ztone/DIRECTION.md";
+const PAGE_PREFIX = ".ztone/pages/";
 const HIDDEN_UI_FILES = new Set([
   P + "features.md",
   ".ztone/evals/README.md",
@@ -610,12 +614,28 @@ function metaBar(meta) {
   if (meta.confidence_note) parts.push(`<span>${esc(meta.confidence_note)}</span>`);
   return `<div class="doc-meta">${parts.join('<span class="dm-sep">·</span>')}</div>`;
 }
+function isProjectPage(path) {
+  return /^\.ztone\/pages\/[^/]+\/index\.html$/.test(path);
+}
+function projectPageLabel(path) {
+  return mdLabel(path, path.split("/")[2]);
+}
+function projectPageHtml(path) {
+  const src = "/pages/" + path.slice(PAGE_PREFIX.length).split("/").map(encodeURIComponent).join("/");
+  return `<iframe class="project-page" src="${esc(src)}" title="${esc(projectPageLabel(path))}" sandbox="allow-scripts" loading="lazy"></iframe>`;
+}
 async function loadDocMeta() {
-  const targets = tree.files.filter((f) => f.text && /\.(md|markdown)$/i.test(f.path) && /^\.ztone\/(research|prd|docs|evals|evidence)\//.test(f.path));
+  const targets = tree.files.filter((f) => f.text && (isProjectPage(f.path) ||
+    /\.(md|markdown)$/i.test(f.path) && /^\.ztone\/(research|prd|docs|evals|evidence)\//.test(f.path)));
   await Promise.all(targets.map(async (f) => {
     if (metaCache.has(f.path) && docCache.has(f.path)) return;
     const text = (await getText(f.path)) || "";
-    metaCache.set(f.path, splitFrontmatter(text).meta);
+    if (isProjectPage(f.path)) {
+      const title = /<title\b[^>]*>([^<]*)<\/title\s*>/i.exec(text)?.[1] || "";
+      metaCache.set(f.path, { title: new DOMParser().parseFromString(`<title>${title}</title>`, "text/html").title.trim() });
+    } else {
+      metaCache.set(f.path, splitFrontmatter(text).meta);
+    }
     docCache.set(f.path, text);
   }));
 }
@@ -693,6 +713,7 @@ function inline(s, base) {
     if (match.startsWith("!")) {
       const src = videoUrl(href, rel);
       if (src) return stash(videoHtml(src, label));
+      if (rel && isProjectPage(rel) && has(rel)) return stash(projectPageHtml(rel));
     }
     if (rel !== null) return has(rel) ? `<a href="#f=${encodeURIComponent(rel)}">${label}</a>` : `<span title="${esc(href)}">${label}</span>`;
     if (/^(https?:|mailto:)/i.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
@@ -1240,6 +1261,10 @@ async function viewFile(path) {
   const item = navItems().find((i) => i.href === "#f=" + path);
   $("tpath").textContent = path;
   if (!f) return `<div class="shell"><div class="empty">文件不存在：<code>${esc(path)}</code></div></div>`;
+  if (isProjectPage(path)) {
+    $("title").textContent = projectPageLabel(path);
+    return projectPageHtml(path);
+  }
   const url = "/api/file?path=" + encodeURIComponent(path);
   if (!f.text) {
     $("title").textContent = item ? item.label : path.split("/").pop();
@@ -1461,10 +1486,15 @@ function navItems() {
     { top: "overview", href: "#direction", label: "产品方向", group: "概览" },
     { top: "overview", href: "#gold", label: "淘金", group: "概览" },
     { top: "overview", href: "#f=" + P + "STATUS.md", label: "当前状态", group: "进度" },
+    { top: "overview", href: "#f=" + P + "weekly-development-plan.md", label: "功能开发周计划", group: "进度" },
     { top: "overview", href: "#f=" + P + "issues.md", label: "问题与欠账", group: "进度" },
     { top: "overview", href: "#f=.ztone/decisions.md", label: "决策记录", group: "资料" },
   ].filter((item) => item.href === "#direction" || item.href === "#gold" || has(item.href.slice(3)));
+  const pages = tree.files.filter((f) => isProjectPage(f.path)).map(({ path }) => ({
+    top: "overview", href: "#f=" + path, label: projectPageLabel(path), group: "项目页面",
+  }));
   return arr
+    .concat(pages)
     .concat(collectionItems("prd", ".ztone/prd/", "需求"))
     .concat(collectionItems("research", ".ztone/research/", "研究"))
     .concat(collectionItems("tech", ".ztone/docs/", "技术"))
@@ -1548,10 +1578,19 @@ async function render(keepScroll) {
   view.scrollTop = keep ? keep.y : 0;
   view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter");
 }
+function updateProjectIdentity(project) {
+  document.title = `${project} · Ztone`;
+  const url = new URL(location.href);
+  if (url.searchParams.get("project") !== project) {
+    url.searchParams.set("project", project);
+    history.replaceState(history.state, "", url);
+  }
+}
 async function refresh(first) {
   try {
     const t = await (await fetch("/api/tree")).json();
     const changed = t.version !== tree.version || t.files.length !== tree.files.length;
+    if (t.project && t.project !== tree.project) updateProjectIdentity(t.project);
     tree = t;
     if (changed) { docCache.clear(); metaCache.clear(); }
     if (first || changed) { await loadDocMeta(); await render(!first); }

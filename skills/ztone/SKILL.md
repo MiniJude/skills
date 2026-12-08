@@ -38,6 +38,7 @@ metadata:
 │   ├── DIRECTION.md          # 产品方向与成功标准
 │   ├── prd/                  # 需求、用户旅程、验收标准
 │   ├── prototype/            # 可点击原型与原型预览
+│   ├── pages/                # 看板的项目自定义 HTML 页面（按需）
 │   ├── docs/                 # 已采用的架构、契约、部署与运行手册
 │   ├── research/             # 研究、调研、逆向分析与证据
 │   ├── decisions.md         # 早期决策；复杂后可拆成 decisions/ADR-*.md

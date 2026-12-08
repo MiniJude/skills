@@ -111,10 +111,17 @@ python (Join-Path $ztoneScripts 'maintain.py') archive --dry-run
 - 顶栏一级菜单：概览 / 需求 PRD / 研究报告 / 技术方案 / 测试与验收；
 - 概览下的「淘金」是无限功能画布：散落的待淘功能、底部整齐的成品架；
 - 概览左侧列出产品方向、淘金、当前状态、问题与欠账、决策记录。其他栏目每篇文章各有一个左侧入口。[看板导航](08-research-and-metadata.md#4-看板行为)
+- 项目有 `.ztone/progress/weekly-development-plan.md` 时，「功能开发周计划」显示在概览左侧的「当前状态」下方。
 - 文章页显示 frontmatter 的作者、日期、状态和置信度；
 - Markdown 图表和视频可以直接在文章内预览；
 - `Ctrl+K` 搜索菜单与正文内容；
 - 看板只读项目记录，不修改 `.ztone`。
+
+### 项目 HTML 页面
+
+把入口保存为 `.ztone/pages/<页面名>/index.html`。看板在「概览」的「项目页面」下用 HTML 的 `<title>` 显示入口，点击后在看板内打开。页面可引用此目录里的样式、普通脚本、图片、字体和视频，例如 `./styles.css` 和 `./explain.mp4`。
+
+在 Markdown 中用普通链接打开整页，或用 `![说明](../pages/plan/index.html)` 将页面直接嵌在文章内。嵌入页在独立沙箱内执行脚本，适合使用相对路径资源和随页面提供的本地数据。
 
 ### Markdown 图表和视频
 
@@ -147,6 +154,7 @@ python $ztoneBoard --stop
 - 运行需要 Python 3.8+ 标准库。命令从工作目录向上寻找最近的 `.ztone/`，也可以用 `--root` 显式指定项目根。
 - 省略 `--open` 时只返回地址。省略 `--background` 时在终端前台运行，可用 Ctrl+C 停止。
 - 服务监听 `127.0.0.1`，优先从 `4780` 开始选空闲端口。重复启动会沿用该项目的健康实例和地址，状态和停止命令按项目查找实际端口。Windows 上的运行记录位于 `%LOCALAPPDATA%\ztone\run`。
+- 浏览器标签页显示「项目目录名 · Ztone」，返回的看板链接包含项目名，例如 `http://127.0.0.1:4780/?project=example`。已打开的看板刷新后更新标题和链接，保留当前文章位置和主题参数。
 - 项目启动脚本可以显式传 `--root`，用 `--background --url-file` 取得看板地址，再用 `--stop` 停止同一项目。
 
 ## 根 AGENTS.md 的分工
