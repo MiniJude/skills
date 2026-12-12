@@ -13,6 +13,7 @@ This repository keeps only reusable personal skills. Project-specific memory, po
 | [`frontend-design-preferences`](skills/frontend-design-preferences) | Personal frontend UI/UX preferences for components, loading states, responsive layouts, and interaction consistency. |
 | [`human-in-the-loop-device-debugging`](skills/human-in-the-loop-device-debugging) | Guides staged debugging for real devices, hardware, audio, sensors, and other issues that require user-observed physical feedback. |
 | [`linear-workflow`](skills/linear-workflow) | Reusable Linear issue workflow for selecting work, moving issues through review states, and marking release-completed issues done. |
+| [`narrated-animation`](skills/narrated-animation) | Turn a Chinese script into a narrated vector explainer with word-timed graphics, captions, chapter markers and MP4 verification. |
 | [`technical-writing-style`](skills/technical-writing-style) | Personal technical blog writing style for practical, evidence-driven, outcome-focused engineering articles. |
 | [`ztone`](skills/ztone) | Maintain project records in `.ztone/` and run an independent local board for each project. |
 
@@ -53,6 +54,29 @@ Install human-in-the-loop device debugging:
 ```bash
 pnpx skills add MiniJude/skills --skill human-in-the-loop-device-debugging -g -a codex --copy -y
 ```
+
+### Narrated animation
+
+Install the skill and check the included storyboard with Python 3.10+, uv, FFmpeg, FFprobe and a Chinese font.
+
+```powershell
+pnpx skills add MiniJude/skills --skill narrated-animation -g -a codex --copy -y
+$skill = Join-Path $HOME '.agents/skills/narrated-animation'
+uv run --script "$skill/scripts/animate.py" "$skill/assets/example.json" --check
+```
+
+To use a local checkout, skip the copy installation and link the skill from the repository root into an available user skill path.
+
+```powershell
+$source = (Resolve-Path -LiteralPath 'skills/narrated-animation').Path
+$root = Join-Path $HOME '.agents/skills'
+New-Item -ItemType Directory -Path $root -Force | Out-Null
+New-Item -ItemType Junction -Path (Join-Path $root 'narrated-animation') -Target $source
+```
+
+See the [rendering workflow](skills/narrated-animation/SKILL.md) for the voice service, local recordings, output folders and playback checks.
+
+### Other installation options
 
 Install technical writing style:
 

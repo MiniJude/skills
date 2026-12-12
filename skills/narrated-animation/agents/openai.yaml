@@ -1,0 +1,4 @@
+interface:
+  display_name: "中文配音动画"
+  short_description: "把文章或讲稿制作成按旁白卡点的矢量动画，生成字幕并验证成片"
+  default_prompt: "请用 $narrated-animation 把这篇文章做成带中文配音和字幕的讲解动画，并检查画面卡点、停顿和成片播放。"

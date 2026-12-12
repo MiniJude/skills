@@ -1,0 +1,146 @@
+{
+  "title": "图片为什么加载得更快？",
+  "series": "浏览器小课堂",
+  "voice": "zh-CN-XiaoxiaoNeural",
+  "rate": "-3%",
+  "chapters": [
+    {
+      "title": "再看一次，为什么更快？",
+      "shots": [
+        {
+          "layout": "cover",
+          "say": "同一张图片，|为什么第二次打开更快？",
+          "note": "认识浏览器缓存",
+          "items": [
+            {
+              "icon": "image",
+              "label": "同一张图片"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "第一次打开",
+      "shots": [
+        {
+          "layout": "flow",
+          "say": "第一次打开时，|浏览器向服务器请求图片。",
+          "note": "本地还没有副本",
+          "items": [
+            {
+              "icon": "browser",
+              "label": "浏览器"
+            },
+            {
+              "icon": "server",
+              "label": "服务器",
+              "at": "服务器"
+            },
+            {
+              "icon": "image",
+              "label": "图片",
+              "at": "图片"
+            }
+          ]
+        },
+        {
+          "layout": "flow",
+          "say": "如果允许缓存，|浏览器就把副本保存在本地。",
+          "note": "是否允许缓存，由响应里的缓存规则决定",
+          "items": [
+            {
+              "icon": "image",
+              "label": "原图"
+            },
+            {
+              "icon": "rule",
+              "label": "允许缓存",
+              "at": "允许缓存"
+            },
+            {
+              "icon": "db",
+              "label": "本地副本",
+              "at": "副本"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "再次打开",
+      "shots": [
+        {
+          "layout": "compare",
+          "say": "副本还有效，就可以直接用。|过期了，可能要再问服务器。",
+          "note": "过期后，服务器可能只需要确认图片没变",
+          "items": [
+            {
+              "icon": "shield",
+              "label": "有效时直接用",
+              "tone": "good"
+            },
+            {
+              "icon": "server",
+              "label": "过期后再确认",
+              "at": "过期",
+              "tone": "warm"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "少传了几张图？",
+      "shots": [
+        {
+          "layout": "groups",
+          "say": "假设五张图片里，|三张能直接复用，|只有两张需要下载。",
+          "note": "这次只下载两张图片",
+          "items": [
+            {
+              "icon": "image",
+              "label": "直接复用",
+              "count": 3,
+              "at": "三张",
+              "tone": "good"
+            },
+            {
+              "icon": "image",
+              "label": "重新下载",
+              "count": 2,
+              "at": "两张",
+              "tone": "warm"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "节省了什么？",
+      "shots": [
+        {
+          "layout": "checks",
+          "say": "少传图片，就能节省流量，|也能缩短等待时间。",
+          "note": "直接复用有效副本，省流量也省时间",
+          "items": [
+            {
+              "icon": "image",
+              "label": "减少传输"
+            },
+            {
+              "icon": "chart",
+              "label": "节省流量",
+              "at": "节省"
+            },
+            {
+              "icon": "clock",
+              "label": "缩短等待",
+              "at": "缩短"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
