@@ -13,7 +13,7 @@ This repository keeps only reusable personal skills. Project-specific memory, po
 | [`frontend-design-preferences`](skills/frontend-design-preferences) | Personal frontend UI/UX preferences for components, loading states, responsive layouts, and interaction consistency. |
 | [`human-in-the-loop-device-debugging`](skills/human-in-the-loop-device-debugging) | Guides staged debugging for real devices, hardware, audio, sensors, and other issues that require user-observed physical feedback. |
 | [`linear-workflow`](skills/linear-workflow) | Reusable Linear issue workflow for selecting work, moving issues through review states, and marking release-completed issues done. |
-| [`narrated-animation`](skills/narrated-animation) | Turn a Chinese script into a narrated vector explainer with word-timed graphics, captions, chapter markers and MP4 verification. |
+| [`narrated-animation`](skills/narrated-animation) | Direct original Chinese explainers using custom animation, rendered footage or built-in layouts. Reuse narration, an animated presenter, captions, chapters and video verification. |
 | [`technical-writing-style`](skills/technical-writing-style) | Personal technical blog writing style for practical, evidence-driven, outcome-focused engineering articles. |
 | [`ztone`](skills/ztone) | Maintain project records in `.ztone/` and run an independent local board for each project. |
 
@@ -57,12 +57,17 @@ pnpx skills add MiniJude/skills --skill human-in-the-loop-device-debugging -g -a
 
 ### Narrated animation
 
-Install the skill and check the included storyboard with Python 3.10+, uv, FFmpeg, FFprobe and a Chinese font.
+Start with the [explainer guide](skills/narrated-animation/references/story.md) to identify the viewer’s question, order the evidence and choose what to show. Introduce the subject and why it matters in the narration before bringing in a specific case. Run `--plan` to read the opening through the first transition, compare it with the ending and review each shot alongside its evidence. Optional `narrative` quotes identify these passages in the spoken script. For a tighter delivery, use `"pace": "brisk"` and adjust the reading direction or Edge rate per passage. Run `--voice-only` to listen to `voice.wav` and review `pacing.json` without initializing graphics. An existing storyboard with an explicit Edge voice keeps its original provider and timing. All styles share the same clock for the single-row progress bar with inline labels, MP4 chapters and timestamp list.
+
+Install the skill and check the included storyboards with Python 3.10+, uv, FFmpeg, FFprobe and a Chinese font.
 
 ```powershell
 pnpx skills add MiniJude/skills --skill narrated-animation -g -a codex --copy -y
 $skill = Join-Path $HOME '.agents/skills/narrated-animation'
+uv run --script "$skill/scripts/animate.py" "$skill/assets/example.json" --plan
 uv run --script "$skill/scripts/animate.py" "$skill/assets/example.json" --check
+uv run --script "$skill/scripts/animate.py" "$skill/assets/documentary.json" --check
+uv run --script "$skill/scripts/animate.py" "$skill/assets/technical.json" --check
 ```
 
 To use a local checkout, skip the copy installation and link the skill from the repository root into an available user skill path.
@@ -74,7 +79,11 @@ New-Item -ItemType Directory -Path $root -Force | Out-Null
 New-Item -ItemType Junction -Path (Join-Path $root 'narrated-animation') -Target $source
 ```
 
-See the [rendering workflow](skills/narrated-animation/SKILL.md) for the voice service, local recordings, output folders and playback checks.
+The [speech guide](skills/narrated-animation/references/voices.md) covers optional offline Qwen3-TTS models, cloud speech, Edge and recordings. New storyboards prefer the local [Aiden voice profile](skills/narrated-animation/assets/default-voice.json) when Qwen is installed. Use `--audition` to compare local voices on the same opening at matched loudness. The rendering environment does not require PyTorch.
+
+Design the visuals for each new film using the [project workflow](skills/narrated-animation/references/direction.md). Omit layout names, time the script with `--voice-only`, then pass a trusted local `--director film.py` or a clean `--picture video.mp4` for composition. Presenter, subtitles and inline chapters stay synchronized with the narration.
+
+Legacy layouts still default to `education`. The [documentary guide](skills/narrated-animation/references/documentary.md) covers `"style": "documentary"` for local media, animated charts and layered artwork. The [technical guide](skills/narrated-animation/references/technical.md) covers `"style": "technical"` for 3D models, field diagrams and code traces timed to the same narration. See the [rendering workflow](skills/narrated-animation/SKILL.md) for the voice service, local recordings, output folders and playback checks.
 
 ### Other installation options
 

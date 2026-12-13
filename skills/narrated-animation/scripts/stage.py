@@ -3,8 +3,12 @@
 from math import ceil, sin
 
 import art
+import neticons
 import numpy as np
+import presenter
+import scenes
 import skia as sk
+import storyline
 from art import (
     BG,
     BL,
@@ -21,12 +25,10 @@ from art import (
     W,
     Y,
     arc,
-    clamp,
     col,
     disk,
     dotted,
     drawpop,
-    font,
     ground,
     group,
     line,
@@ -40,64 +42,36 @@ from art import (
 )
 
 TONES = {"blue": (BL, N), "good": (TM, T), "warm": (YL, N), "alert": (RL, RS)}
-LAYOUTS = {"cover": (1, 1), "flow": (1, 4), "checks": (1, 4), "compare": (2, 2), "groups": (2, 2)}
+LAYOUTS = {"cover": (1, 1), "flow": (1, 4), "checks": (1, 4), "compare": (2, 2), "groups": (2, 2), "scene": (1, 5)}
 
 
 def icon(item, x, y, s):
-    ICONS[item["icon"]](x, y, s)
+    name = item["icon"]
+    if name.startswith("net:"):
+        if neticons.draw(name[4:], x, y, s):
+            return
+        name = "image"
+    ICONS[name](x, y, s)
 
 
 def cover(story, ch, shot, t):
+    """One prominent subject with the opening question underneath."""
     item = shot["items"][0]
     dt = t - shot["start"]
-    title = ch["title"]
-    # Two balanced lines at the punctuation when possible.
-    if len(title) > 9:
-        split = min(
-            range(1, len(title)),
-            key=lambda i: abs(i - len(title) / 2) - (3 if title[i - 1] in "，、：？" else 0),
-        )
-        lines = [title[:split], title[split:]]
-    else:
-        lines = [title]
-    text(story.get("series", ""), 96, 103, 35, T, 690, "left", maxw=865)
-    for i, part in enumerate(lines):
-        y = 375 + (i - (len(lines) - 1) * 0.5) * 112
-        text(part, 94, y, 79, N, 815, "left", maxw=856)
-    line(97, 538, 97 + 400 * step(dt + 0.55, 0.95), 538, Y, 12)
-    text(shot.get("note", ""), 96, 611, 38, T, 660, "left", maxw=845)
-    x, y = 1235, 431
-    disk(x, y, 238, TM)
-    arc(x, y, 254, 254, 208 + 4 * t, 45, N, 3)
-    arc(x, y, 254, 254, -25 + 4 * t, 62, N, 3)
-    ground(x, y + 166, 275)
-    with group(x, y + 6 * sin(2 * t), 1.28, -3 + sin(t * 2)):
+    x, y = 800, 268
+    disk(x, y, 185, TM)
+    arc(x, y, 197, 197, 208 + 4 * t, 45, N, 3)
+    arc(x, y, 197, 197, -25 + 4 * t, 62, N, 3)
+    with group(x, y + 5 * sin(2*t), 1.28, -3 + sin(t*2)):
         icon(item, 0, 0, 1)
-    for dx, dy, size in [(-216, -161, 0.92), (232, 130, 0.56), (-190, 180, 0.59)]:
-        star(x + dx, y + dy, size)
-    with drawpop(x, 174, step(t - item["onset"] + 0.16, 0.40)):
-        w = min(443, font(31, 670).measureText(item["label"]) + 72)
-        rect(-w / 2, -41, w, 82, W, 22, N)
-        shape([(-57, 39), (-56, 58), (-29, 39)], W, N, 4)
-        line(-55, 39, -32, 39, W, 5)
-        text(item["label"], 0, 0, 31, N, 670, maxw=w - 43)
-
-
-def header(story, ch, index, shot):
-    skip = int(story["chapters"][0]["shots"][0]["layout"] == "cover")
-    index -= skip
-    total = len(story["chapters"]) - skip
-    rect(82, 65, 102, 88, Y, 22, N)
-    text(f"{index + 1:02}", 133, 110, 46, N, 750, maxw=84)
-    text(ch["title"], 217, 109, 53, N, 790, "left", maxw=969)
-    text(story.get("series", ""), 1514, 103, 28, SD, 620, "right", maxw=290)
-    line(84, 184, 1516, 184, N, 3)
-    pitch = min(98, 1100 / total)
-    for j in range(total):
-        rect(84 + pitch * j, 178, pitch - 6, 12, M if j < index else (Y if j == index else BG), 6, N, 2.6)
-    if shot.get("tag"):
-        rect(1284, 160, 232, 48, TM, 24, N, 2.5)
-        text(shot["tag"], 1400, 184, 26, T, 660, maxw=208)
+    for dx, dy, size in [(-217,-108,0.82),(209,54,0.64),(-155,149,0.53)]:
+        star(x+dx, y+dy, size)
+    if item["label"] not in ch["title"]:
+        text(item["label"], 1042, 190, 32, T, 700, "left", maxw=421, a=step(t-item["onset"]+0.1,0.4))
+    text(ch["title"], 800, 550, 74, N, 815, maxw=1440)
+    k = 173 * step(dt+0.5, 0.92)
+    line(800-k, 624, 800+k, 624, Y, 10)
+    text(shot.get("note", ""), 800, 679, 37, T, 660, maxw=1340)
 
 
 def flow(shot, t):
@@ -156,7 +130,9 @@ def body(story, ch, shot, t):
     if shot["layout"] == "cover":
         cover(story, ch, shot, t)
         return
-    if shot["layout"] in {"groups", "compare"}:
+    if shot["layout"] == "scene":
+        scenes.draw(shot, t)
+    elif shot["layout"] in {"groups", "compare"}:
         panels(shot, t)
     else:
         flow(shot, t)
@@ -173,38 +149,38 @@ def compose(story, t):
     index = next((i for i, ch in enumerate(chapters) if t < ch["end"]), len(chapters) - 1)
     ch = chapters[index]
     shots = ch["shots"]
+    active = shots[0]
     for j, shot in enumerate(shots):
         a = 0 if j == 0 else (shots[j - 1]["end"] + shot["start"]) / 2
         b = story["duration"] if j == len(shots) - 1 else (shots[j + 1]["start"] + shot["end"]) / 2
-        if a <= t < b and shot["layout"] != "cover":
-            header(story, ch, index, shot)
+        if a <= t < b:
+            active = shot
+            if shot.get("tag"):
+                text(shot["tag"], 800, 121, 37, T, 710, maxw=1320)
         alpha = min(
             1 if not j else step(t - a + 0.18, 0.36), 1 if j == len(shots) - 1 else step(b - t + 0.18, 0.36)
         )
         if alpha > 0:
             with group((1 - alpha) * (-45 if t > shot["start"] else 45), 0, a=alpha):
                 body(story, ch, shot, t)
-        for cap in shot["captions"]:
-            if cap["start"] <= t < cap["end"]:
-                width = min(1510, font(38, 600).measureText(cap["text"]) + 72)
-                with group(a=min(step(t - shot["start"] + 0.04, 0.06), step(shot["end"] + 0.12 - t, 0.07))):
-                    rect(800 - width / 2, 769, width, 84, N, 22)
-                    text(cap["text"], 800, 810, 38, W, 600, maxw=width - 65)
+
     # The entire canvas is covered at the chapter boundary, inside a speech pause.
+    half = 0.135 if story.get("pace") == "brisk" else 0.33
     for ch in chapters[1:]:
-        if abs(t - ch["start"]) < 0.33:
-            p = (t - ch["start"] + 0.33) / 0.66
+        if abs(t - ch["start"]) < half:
+            p = (t - ch["start"] + half) / (2 * half)
             for offset, color in [(0, Y), (0.055, N), (0.11, M)]:
                 left = -510 + 2580 * step(p - 0.425 - offset, 0.45)
                 right = -510 + 2580 * step(p - offset, 0.45)
                 if right > left:
                     shape([(left + 340, 0), (right + 340, 0), (right, 900), (left, 900)], color, None)
-    line(0, 896, 1600, 896, OL, 7)
-    line(0, 896, 1600 * clamp(t / story["duration"]), 896, T, 7)
+    return active
+
 
 
 class Stage:
-    def __init__(self, width):
+    def __init__(self, width, project=None):
+        self.project = project
         height = width * 9 // 16
         self.pixels = np.zeros((height, width, 4), dtype=np.uint8)
         info = sk.ImageInfo.Make(
@@ -221,23 +197,55 @@ class Stage:
 
     def draw(self, story, t):
         art.C = self.surface.getCanvas()
-        np.copyto(self.pixels, self.paper)
-        compose(story, t)
+        if not hasattr(self, "navigation"):
+            self.navigation = storyline.Navigation(story)
+        style = story.get("style", "education")
+        if self.project is not None:
+            shot, colors, dark = self.project.draw(story, t, self.pixels)
+        elif style in ("documentary", "technical"):
+            if not hasattr(self, "editor"):
+                if style == "technical":
+                    from technical import Director
+                else:
+                    from editorial import Director
+                self.editor = Director(story, self.pixels)
+            shot, colors, dark = self.editor.draw(t)
+        else:
+            np.copyto(self.pixels, self.paper)
+            shot = compose(story, t)
+            colors, dark = storyline.PAPER, False
+        caption_width = presenter.draw(story, shot, t)
+        if story.get("subtitles", "burn") == "burn":
+            storyline.caption(shot, t, style, dark, caption_width)
+        self.navigation.draw(t, colors)
         return memoryview(self.pixels).cast("B")
 
 
-def previews(story, directory):
-    full = Stage(1600)
+def previews(story, directory, project=None):
+    full = Stage(1600, project)
     full.draw(story, min(1.1, story["chapters"][0]["shots"][0]["end"] - 0.08))
     full.surface.makeImageSnapshot().save(str(directory / "poster.png"), sk.kPNG)
-    stage = Stage(640)
-    picks = [max(shot["start"], shot["end"] - 0.22) for ch in story["chapters"] for shot in ch["shots"]]
+    stage = Stage(640, project)
+    shots = [s for ch in story["chapters"] for s in ch["shots"]]
+    layered = story.get("style") in ("documentary", "technical", "custom")
+    if project is not None:
+        picks = sorted({min(sh["end"]-.01, c["start"] + (c["end"]-c["start"]) * .6)
+                        for sh in shots for c in sh["captions"]})
+        if len(picks) == 1:
+            picks = [story["duration"] * x for x in (.16, .52, .9)]
+    elif layered:
+        segments = [b for s in shots for b in (s["items"] if s["layout"] == "sequence" else [s])]
+        picks = [b.get("onset", b.get("start")) + p * (b["end"] - b.get("onset", b.get("start")))
+                 for b in segments for p in (.15, .57, .94)]
+    else:
+        picks = [max(shot["start"], shot["end"] - 0.22) for shot in shots]
     for start in range(0, len(picks), 12):
         times = picks[start : start + 12]
-        sheet = sk.Surface(1280, 360 * ceil(len(times) / 2))
+        columns = 3 if layered else 2
+        sheet = sk.Surface(640 * columns, 360 * ceil(len(times) / columns))
         c = sheet.getCanvas()
         c.clear(col(BG))
         for i, t in enumerate(times):
             stage.draw(story, t)
-            c.drawImage(stage.surface.makeImageSnapshot(), 640 * (i % 2), 360 * (i // 2))
+            c.drawImage(stage.surface.makeImageSnapshot(), 640 * (i % columns), 360 * (i // columns))
         sheet.makeImageSnapshot().save(str(directory / f"frames-{start // 12 + 1:02}.png"), sk.kPNG)

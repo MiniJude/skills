@@ -51,12 +51,13 @@ def normalizer(measured):
     return "loudnorm=I=-16:LRA=7:TP=-2:" + settings + ":linear=false,aresample=48000"
 
 
-def encode(story, work, ffmpeg, width, fps):
+def encode(story, work, ffmpeg, width, fps, project=None):
     output = work / "film.mp4"
     height = width * 9 // 16
     frames = round(story["duration"] * fps)
     print(f"Rendering {frames} frames at {width}x{height}, {fps} fps", flush=True)
-    af = normalizer(loudness(ffmpeg, work / "voice.wav"))
+    track = work / ("mix.wav" if story.get("style") in ("documentary", "technical", "custom") else "voice.wav")
+    af = normalizer(loudness(ffmpeg, track))
     # The loudnorm filter can round a tail to 100 ms. Keep silence frame-exact.
     samples = round(story["duration"] * 48000)
     af += f",apad=whole_len={samples},atrim=end_sample={samples},asetpts=N/SR/TB"
@@ -77,7 +78,7 @@ def encode(story, work, ffmpeg, width, fps):
         "-i",
         "pipe:0",
         "-i",
-        str(work / "voice.wav"),
+        str(track),
         "-f",
         "ffmetadata",
         "-i",
@@ -122,13 +123,22 @@ def encode(story, work, ffmpeg, width, fps):
         "+faststart",
         str(output),
     ]
-    canvas = Stage(width)
+    if story.get("subtitles") == "soft":
+        index = cmd.index("-map")
+        cmd[index:index] = ["-i", str(work / "captions.srt")]
+        cmd[-1:-1] = ["-map", "3:s:0", "-c:s", "mov_text", "-metadata:s:s:0", "language=zho",
+                      "-disposition:s:0", "0"]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE) as encoder:
         try:
-            for i in range(frames):
-                encoder.stdin.write(canvas.draw(story, i / fps))
-                if (i + 1) % (fps * 15) == 0:
-                    print(f"Frames {i + 1}/{frames}", flush=True)
+            if project is not None and project.workers > 1:
+                from parallel_frames import render
+                render(encoder.stdin, story, project, work, width, frames, project.workers)
+            else:
+                canvas = Stage(width, project)
+                for i in range(frames):
+                    encoder.stdin.write(canvas.draw(story, i / fps))
+                    if (i + 1) % (fps * 15) == 0:
+                        print(f"Frames {i + 1}/{frames}", flush=True)
         finally:
             encoder.stdin.close()
         if encoder.wait():
@@ -197,12 +207,14 @@ def verify(story, work, ffmpeg, ffprobe, width, fps):
     frames = round(story["duration"] * fps)
     checks["frames"] = int(v["nb_frames"]) == frames and v["r_frame_rate"] == f"{fps}/1"
     checks["duration"] = all(abs(float(track["duration"]) - story["duration"]) < 0.025 for track in (v, a))
+    if story.get("subtitles") == "soft":
+        checks["subtitle_stream"] = any(s["codec_name"] == "mov_text" for s in probe["streams"])
     chapters = probe.get("chapters", [])
-    checks["chapters"] = len(chapters) == len(story["chapters"]) and all(
+    checks["chapters"] = len(chapters) == len(story["segments"]) and all(
         info.get("tags", {}).get("title") == ch["title"]
         and abs(float(info["start_time"]) - ch["start"]) < 0.002
         and abs(float(info["end_time"]) - ch["end"]) < 0.002
-        for info, ch in zip(chapters, story["chapters"])
+        for info, ch in zip(chapters, story["segments"])
     )
     pts = subprocess.check_output(
         [
@@ -259,6 +271,7 @@ def verify(story, work, ffmpeg, ffprobe, width, fps):
         "width": width,
         "captions": len(intervals),
         "chapters": len(chapters),
+        "navigation": story["segments"],
         "lufs": lufs,
         "peak_dbtp": peak,
         "checks": checks,

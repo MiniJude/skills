@@ -1,0 +1,88 @@
+{
+  "title": "同一张照片，为什么传得更快？",
+  "series": "数据小实验",
+  "pace": "brisk",
+  "audience": "经常发送照片，知道压缩能节省空间，想估算传输时间怎样改变。",
+  "intent": "解释同一张照片在传输速率相同、忽略其他开销时，文件大小如何影响传输时间。",
+  "answer": "忽略其他开销且传输速率相同时，文件从八兆减到两兆，传输时间也缩短到原来的四分之一。",
+  "narrative": {
+    "topic": "给朋友发照片",
+    "context": "选原图，有时就得多等一会儿",
+    "bridge": "来看一组假设数据",
+    "payoff": "传输时间也变成了原来的四分之一"
+  },
+  "style": "documentary",
+  "subtitles": "burn",
+  "music": "pulse",
+  "sfx": true,
+  "chapters": [
+    {
+      "title": "比较文件大小",
+      "short": "文件变小",
+      "point": "先比较压缩前后的字节数，再推算需要的时间。",
+      "shots": [
+        {
+          "layout": "sequence",
+          "say": "给朋友发照片，选原图，有时就得多等一会儿。|网速一样，压缩一下能省多少时间？|来看一组假设数据。|压缩前有八兆，压缩后只剩两兆。",
+          "visual": "用发照片时选不选原图的决定引出等待时间。再将两种大小标在同一把尺上，说明数据是假设值。",
+          "items": [
+            {
+              "kind": "kinetic_text",
+              "theme": "ink",
+              "lines": ["同一张照片", "为何传得更快？"],
+              "camera": [[0, 800, 450, 1, 0, 1], [1, 800, 440, 1.07, 0, 1]]
+            },
+            {
+              "kind": "metric_compare",
+              "at": "来看一组",
+              "theme": "paper",
+              "ref": "文件大小  /  示例数据",
+              "source": "假设两份文件，大小分别为 8 MB 和 2 MB",
+              "sound": "page",
+              "values": [8, 2],
+              "names": ["原图", "压缩后"],
+              "unit": "MB",
+              "layers": [
+                {"type": "stamp", "text": "只剩四分之一", "at": "只剩两兆", "x": 800, "y": 670, "size": 47, "angle": -4, "fx": "stamp", "sound": "stamp"}
+              ]
+            }
+          ]
+        },
+        {
+          "layout": "sequence",
+          "marker": "时间怎么变",
+          "say": "假设网速恒定，忽略其他开销。|把原图分成八块，|压缩后，只需传两块。|传输时间也变成了原来的四分之一。",
+          "visual": "每格固定一兆，以八格和两格比较相同网速下要传的量。停在四分之一，说明估算条件。",
+          "items": [
+            {
+              "kind": "paper_collage",
+              "label": "每格代表一兆字节",
+              "ref": "固定传输速率  /  耗时示意",
+              "theme": "ink",
+              "layers": [
+                {"type": "text", "text": "同样的网速", "font": "serif", "size": 87, "x": 800, "y": 223, "fx": "cut"},
+                {"type": "rule", "color": "muted", "x": 800, "y": 325, "w": 1140, "stroke": 2},
+                {"type": "text", "text": "原图", "size": 47, "x": 320, "y": 438, "fx": "cut"},
+                {"type": "matrix", "at": "把原图", "x": 930, "y": 438, "w": 880, "h": 100, "rows": 1, "cols": 8, "cells": [1,1,1,1,1,1,1,1], "duration": 1.1, "sound": "tick"},
+                {"type": "text", "text": "压缩后", "size": 47, "x": 320, "y": 596, "color": "red", "at": "压缩后"},
+                {"type": "matrix", "at": "压缩后", "x": 600, "y": 596, "w": 220, "h": 100, "rows": 1, "cols": 2, "cells": [1,1], "color": "red", "sound": "tick"}
+              ]
+            },
+            {
+              "kind": "paper_collage",
+              "at": "传输时间",
+              "label": "传输时间",
+              "ref": "相同网速  /  忽略其他开销",
+              "sound": "page",
+              "layers": [
+                {"type": "text", "text": "原来用时的", "size": 64, "x": 800, "y": 234, "font": "serif", "fx": "cut"},
+                {"type": "counter", "values": [100, 25], "unit": "%", "duration": 1.5, "size": 268, "color": "red", "x": 800, "y": 458},
+                {"type": "rule", "at": "四分之一", "x": 800, "y": 655, "w": 525, "stroke": 9, "sound": "chime"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

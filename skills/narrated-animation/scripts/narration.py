@@ -7,10 +7,16 @@ import re
 import subprocess
 import wave
 from difflib import SequenceMatcher
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+import delivery
+import pacing
+import presenter
+import speech
+import voice_alignment
 
 RATE = 24000
 
@@ -98,22 +104,7 @@ def condition(pcm, trim):
     return data, start / RATE
 
 
-def recognizer(directory):
-    import sherpa_onnx
-
-    model = next(
-        (directory / name for name in ("model.int8.onnx", "model.onnx") if (directory / name).is_file()), None
-    )
-    if not model or not (directory / "tokens.txt").is_file():
-        raise ValueError(
-            "Expected a Zipformer CTC directory with model.int8.onnx or model.onnx and tokens.txt"
-        )
-    return sherpa_onnx.OfflineRecognizer.from_zipformer_ctc(
-        model=str(model), tokens=str(directory / "tokens.txt"), num_threads=4
-    )
-
-
-def alignment(text, raw, trim, data, asr):
+def alignment(text, raw, trim, data, asr, edits=(), observation=None, synthetic=False):
     # TTS offsets are in 100 ns units. Interpolate only within a word.
     letters = ""
     stamps = []
@@ -125,15 +116,21 @@ def alignment(text, raw, trim, data, asr):
         )
     if raw and letters != plain(text):
         raise ValueError("TTS changed a word. Spell out numbers or acronyms in the narration, then retry.")
+    stamps = pacing.remap(stamps, edits, RATE)
     report = {}
     if asr:
-        stream = asr.create_stream()
-        stream.accept_waveform(RATE, data)
-        asr.decode_stream(stream)
-        heard = plain(stream.result.text)
+        observation = voice_alignment.recognize(asr, data, RATE)
+    if observation:
+        heard = plain(observation["text"])
         match = SequenceMatcher(None, plain(text), heard, autojunk=False)
-        report = {"transcript": stream.result.text, "similarity": round(match.ratio(), 3)}
-        times = stream.result.timestamps
+        report = {"transcript": observation["text"], "similarity": round(match.ratio(), 3)}
+        times = observation["times"]
+        if synthetic and not raw:
+            stamps = voice_alignment.word_times(
+                plain(text), match, observation, data, RATE, 0 if asr else trim
+            )
+            if stamps:
+                report["timing"] = "asr"
         if raw and len(times) == len(heard):
             shifts = [
                 times[b + j] - stamps[a + j]
@@ -145,6 +142,9 @@ def alignment(text, raw, trim, data, asr):
                 shift = float(np.clip(np.median(shifts), -0.12, 0.12))
                 stamps = [s + shift for s in stamps]
                 report["correction_ms"] = round(shift * 1000)
+    if synthetic and not stamps:
+        stamps = voice_alignment.estimate(len(plain(text)), data, RATE)
+        report["timing"] = "estimated"
     return stamps, report
 
 
@@ -171,11 +171,34 @@ def subtitles(say, stamps, cuts, start, end):
     return result
 
 
+def anchor_time(at, *, transcript, stamps, start):
+    """Resolve a validated cue from the start of its own narration."""
+    if isinstance(at, str):
+        at = stamps[transcript.index(plain(at))]
+    return start + max(0, at)
+
+
 async def narrate(story, base, cache, work, ffmpeg, fps, offline, asr_dir):
-    asr = recognizer(asr_dir) if asr_dir else None
+    asr = voice_alignment.recognizer(asr_dir) if asr_dir else None
+    takes = speech.prepare(story, cache, offline)
+    # For speech animation only, also align PCM recordings with the local companion ASR.
+    # Never change their authored subtitle cuts or send recordings to a speech provider.
+    observed = dict(takes)
+    for ch in story["chapters"]:
+        for sh in ch["shots"]:
+            if sh.get("presenter") and "audio" in sh:
+                path = (base / sh["audio"]).resolve()
+                if path.suffix.lower() in (".wav", ".flac"):
+                    observed[id(sh)] = path
+    observations = voice_alignment.auto_recognize(observed) if not asr else {}
     srt = []
     chapters = story["chapters"]
-    warnings = []
+    brisk = story.get("pace") == "brisk"
+    lead, before, between, after, tail = (
+        (0.14, 0.19, 0.20, 0.21, 0.64) if brisk else (0.55, 0.46, 0.40, 0.51, 1.24)
+    )
+    rows = []
+    warnings = list(story.get("warnings", []))
     with wave.open(str(work / "voice.wav"), "wb") as wav:
         wav.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
 
@@ -187,46 +210,111 @@ async def narrate(story, base, cache, work, ffmpeg, fps, offline, asr_dir):
 
         for i, chapter in enumerate(chapters):
             chapter["start"] = now()
-            pause(0.55 if i == 0 else 0.46)
+            pause(lead if i == 0 else before)
             for j, shot in enumerate(chapter["shots"]):
                 ref = f"{i + 1}.{j + 1}"
                 print(f"Voice {ref}", flush=True)
                 text = shot["say"].replace("|", "")
                 raw = []
-                if "audio" in shot:
+                rate = shot.get("rate", story["rate"])
+                engine = shot["speech"]["engine"]
+                if engine == "recording":
                     path = (base / shot["audio"]).resolve()
+                elif engine == "edge":
+                    path, raw = await speak(text, shot["speech"]["voice"], rate, cache, offline)
                 else:
-                    path, raw = await speak(text, story["voice"], story["rate"], cache, offline)
-                data, trim = condition(decode(ffmpeg, path), bool(raw))
-                stamps, report = alignment(text, raw, trim, data, asr)
-                if report:
+                    path = takes[id(shot)]
+                synthetic = engine != "recording"
+                data, trim = condition(decode(ffmpeg, path), synthetic)
+                edits = []
+                if raw and brisk:
+                    data, edits = pacing.compact(data, raw, trim, RATE)
+                sync = shot.get("presenter", False)
+                observation = observations.get(str(path)) if synthetic or sync else None
+                stamps, report = alignment(text, raw, trim, data, asr, edits, observation, synthetic or sync)
+                if (shot["layout"] == "custom" and brisk and synthetic and not raw
+                        and report.get("timing") == "asr"):
+                    data, edits = pacing.compact(data, (), 0, RATE, anchors=stamps)
+                    stamps = pacing.remap(stamps, edits, RATE)
+                lip_stamps = stamps
+                lip_timing = report.get("timing", "edge" if raw else "manual")
+                if not synthetic:
+                    stamps = []
+                timing = lip_timing if synthetic else "manual"
+                shot["speech"]["timing"] = timing
+                if timing == "estimated":
+                    warnings.append(f"{ref} Estimated speech timings. Check captions and word cues or add local ASR.")
+                if "transcript" in report:
                     shot["asr"] = report
                     if report["similarity"] < 1:
                         warnings.append(f"{ref} Check the ASR transcript against the audio.")
                 shot["start"] = start = now()
                 wav.writeframesraw((data * 32766).astype("<i2").tobytes())
                 shot["end"] = end = now()
+                if shot.get("emphasis"):
+                    shot["emphasis_times"] = delivery.points(shot["emphasis"], plain(text), stamps, start, end)
+                rows.append({
+                    "shot": ref, "start_s": start, "end_s": end,
+                    "engine": engine, "timing": timing,
+                    "speaker": shot["speech"].get("speaker", shot["speech"].get("voice")),
+                    "rate": rate if raw else "recording" if not synthetic else "native",
+                    "characters": len(plain(text)),
+                    "characters_per_s": round(len(plain(text)) / (end - start), 2),
+                    "trimmed_s": round(sum(b - a for a, b in edits) / RATE, 6),
+                })
                 shot["captions"] = subtitles(shot["say"], stamps, shot.get("cuts", []), start, end)
                 for cap in shot["captions"]:
                     a, b = cap["start"], cap["end"]
                     if len(plain(cap["text"])) / (b - a) > 7:
                         warnings.append(f"{ref} Check rapid subtitle {len(srt) + 1}.")
                     srt.append(f"{len(srt) + 1}\n{clock(a)} --> {clock(b)}\n{cap['text']}\n")
-                for k, item in enumerate(shot["items"]):
-                    at = item.get("at", k * 0.26)
-                    if isinstance(at, str):
-                        at = stamps[plain(text).index(plain(at))]
-                    item["onset"] = start + max(0, at)
-                    if item["onset"] > end - 0.15:
-                        raise ValueError(f"{ref} Anchor too late. Choose an earlier word.")
+
+                resolve = partial(anchor_time, transcript=plain(text), stamps=stamps, start=start)
+
+                if shot["layout"] == "sequence":
+                    from docmodel import bind
+                    bind(shot, resolve, ref)
+                else:
+                    for k, item in enumerate(shot["items"]):
+                        item["onset"] = resolve(item.get("at", k * 0.26))
+                        if item["onset"] > end - 0.15:
+                            raise ValueError(f"{ref} Anchor too late. Choose an earlier word.")
+                if shot["layout"] == "custom":
+                    shot["marks"] = {name: resolve(at) for name, at in shot.get("cues", {}).items()}
+                    for name, sec in shot["marks"].items():
+                        if not start <= sec < end:
+                            raise ValueError(f"{ref} cue {name} falls outside narration")
+                    if stamps:
+                        shot["letters"] = [[c, round(start + float(sec), 5)]
+                                           for c, sec in zip(plain(text), stamps)]
+                presenter.bind(shot, resolve, ref)
+                if sync:
+                    import visemes
+
+                    visemes.bind(shot, plain(text), lip_stamps, lip_timing, data, RATE)
+                    if shot["lip_track"]["timing"] == "estimated":
+                        warnings.append(f"{ref} Lip timings estimated from voiced spans. Check mouth closures.")
                 if j + 1 < len(chapter["shots"]):
-                    pause(shot.get("pause", 0.40))
-            pause(1.24 if i == len(chapters) - 1 else 0.51)
+                    pause(shot.get("pause", between))
+            pause(tail if i == len(chapters) - 1 else after)
             chapter["end"] = now()
         # Every sample, chapter and video frame belongs to the same clock.
         wav.writeframesraw(bytes(2 * ((-wav.tell()) % (RATE // fps))))
         chapters[-1]["end"] = story["duration"] = now()
+    from storyline import sections, write_notes
+
+    if story.get("style") == "custom":
+        story["fps"] = fps
+        for ch in chapters:
+            shots = ch["shots"]
+            cuts = [ch["start"], *((a["end"] + b["start"]) / 2 for a, b in zip(shots, shots[1:])), ch["end"]]
+            for shot, lo, hi in zip(shots, cuts, cuts[1:]):
+                shot.update(screen_in=lo, screen_out=hi)
     story["warnings"] = warnings
+    story["segments"] = sections(story)
+    write_notes(story, work)
+    pacing.audit(story, work, rows)
+    delivery.audit(story, work, rows)
     (work / "captions.srt").write_text("\n".join(srt), encoding="utf-8")
     (work / "timeline.json").write_text(
         json.dumps(story, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -236,6 +324,6 @@ async def narrate(story, base, cache, work, ffmpeg, fps, offline, asr_dir):
         return re.sub(r"([\\;#=])", r"\\\1", s)
 
     meta = ";FFMETADATA1\ntitle=" + escape(story["title"]) + "\n"
-    for chapter in chapters:
+    for chapter in story["segments"]:
         meta += f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={round(1000 * chapter['start'])}\nEND={round(1000 * chapter['end'])}\ntitle={escape(chapter['title'])}\n"
     (work / "chapters.meta").write_text(meta, encoding="utf-8")

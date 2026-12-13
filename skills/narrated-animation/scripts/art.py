@@ -130,15 +130,15 @@ def dotted(x, y, x2, y2, h=OL, sw=3, gap=15, a=1):
 
 
 @contextmanager
-def group(x=0, y=0, s=1, rot=0, a=1):
+def group(x=0, y=0, s=1, rot=0, a=1, flip=1):
     C.save()
     if a < 0.9995:
         C.saveLayerAlpha(None, round(255 * clamp(a)))
     C.translate(x, y)
     if rot:
         C.rotate(rot)
-    if s != 1:
-        C.scale(max(s, 0.0001), max(s, 0.0001))
+    if s != 1 or flip != 1:
+        C.scale(max(s, 0.0001) * flip, max(s, 0.0001))
     try:
         yield
     finally:
