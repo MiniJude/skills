@@ -123,6 +123,8 @@ python (Join-Path $ztoneScripts 'maintain.py') archive --dry-run
 
 在 Markdown 中用普通链接打开整页，或用 `![说明](../pages/plan/index.html)` 将页面直接嵌在文章内。嵌入页在独立沙箱内执行脚本，适合使用相对路径资源和随页面提供的本地数据。
 
+项目页也可在 `<head>` 中加上 `<meta name="ztone-markdown" content=".ztone/progress/weekly-development-plan.md">`。从看板打开该页时会显示「可视化」和「Markdown」，第二个标签使用看板原生文章视图读取这份 Markdown。路径从项目根开始，指向看板可阅读的 Markdown 文件。
+
 ### Markdown 图表和视频
 
 用 `mermaid` 或 `pele` 围栏标记图表。看板默认用内置 Pele 渲染，支持流程图、时序图和 `treemap-beta` 等图表。旧 `mermaid` 代码块遇到 Pele 不兼容的语法时会尝试旧渲染器。

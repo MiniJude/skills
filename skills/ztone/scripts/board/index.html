@@ -77,7 +77,17 @@ a:hover { text-decoration: none; color: #8af0dd; }
 .shell { max-width: 1180px; margin: 0 auto; }
 .shell.wide { max-width: none; }
 .project-page { display: block; border: 0; width: 100%; height: 100%; background: var(--doc-bg); }
-#view:has(> .project-page) { padding: 0; overflow: hidden; }
+#view:has(> .project-page), #view:has(> #projectVisualPanel:not([hidden])) { padding: 0; overflow: hidden; }
+#projectVisualPanel { height: 100%; }
+.project-view-tabs { display: flex; align-items: stretch; gap: 6px; padding: 0 26px; flex: none; background: var(--panel); border-bottom: 1px solid var(--line); }
+.project-view-tabs[hidden] { display: none; }
+.project-view-tabs button {
+  min-height: 44px; padding: 0 13px; border: 0; border-bottom: 2px solid transparent;
+  background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.project-view-tabs button:hover { background: var(--hover); }
+.project-view-tabs button[aria-selected="true"] { color: var(--text); background: var(--hover); border-bottom-color: var(--accent); }
+.project-view-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .doc .project-page { height: min(760px, 76vh); margin: 16px 0; border: 1px solid var(--doc-line); border-radius: 10px; }
 
 /* direction home */
@@ -497,6 +507,10 @@ try { const saved = localStorage.getItem("z2o.theme"); applyTheme(saved && THEME
       <div id="themePop" class="theme-pop hidden"></div>
     </div>
   </header>
+  <div class="project-view-tabs" id="projectViewTabs" role="tablist" aria-label="项目页面查看方式" hidden>
+    <button id="projectVisualTab" type="button" role="tab" aria-selected="true" aria-controls="projectVisualPanel">可视化</button>
+    <button id="projectMarkdownTab" type="button" role="tab" aria-selected="false" aria-controls="projectMarkdownPanel" tabindex="-1">Markdown</button>
+  </div>
   <div id="view"></div>
 </section>
 <div id="palette" class="palette hidden" onclick="if(event.target===this)closePalette()">
@@ -632,7 +646,13 @@ async function loadDocMeta() {
     const text = (await getText(f.path)) || "";
     if (isProjectPage(f.path)) {
       const title = /<title\b[^>]*>([^<]*)<\/title\s*>/i.exec(text)?.[1] || "";
-      metaCache.set(f.path, { title: new DOMParser().parseFromString(`<title>${title}</title>`, "text/html").title.trim() });
+      const metadata = document.createElement("template");
+      metadata.innerHTML = /<head\b[^>]*>([\s\S]*?)<\/head\s*>/i.exec(text)?.[1] || "";
+      const markdown = metadata.content.querySelector('meta[name="ztone-markdown"]')?.content.trim() || "";
+      metaCache.set(f.path, {
+        title: new DOMParser().parseFromString(`<title>${title}</title>`, "text/html").title.trim(),
+        markdown,
+      });
     } else {
       metaCache.set(f.path, splitFrontmatter(text).meta);
     }
@@ -1263,7 +1283,17 @@ async function viewFile(path) {
   if (!f) return `<div class="shell"><div class="empty">文件不存在：<code>${esc(path)}</code></div></div>`;
   if (isProjectPage(path)) {
     $("title").textContent = projectPageLabel(path);
-    return projectPageHtml(path);
+    const visual = projectPageHtml(path);
+    const markdownPath = metaCache.get(path)?.markdown;
+    if (markdownPath?.startsWith(".ztone/") && /\.(md|markdown)$/i.test(markdownPath)
+        && has(markdownPath) && !HIDDEN_UI_FILES.has(markdownPath)) {
+      const markdown = await getText(markdownPath).catch(() => null);
+      if (markdown !== null) {
+        return `<section id="projectVisualPanel" role="tabpanel" aria-labelledby="projectVisualTab">${visual}</section>
+          <section id="projectMarkdownPanel" role="tabpanel" aria-labelledby="projectMarkdownTab" tabindex="0" hidden>${docPageHtml(markdown, markdownPath)}</section>`;
+      }
+    }
+    return visual;
   }
   const url = "/api/file?path=" + encodeURIComponent(path);
   if (!f.text) {
@@ -1548,9 +1578,54 @@ function renderNav() {
 }
 
 /* ---------- 路由 ---------- */
+const projectViewTabs = $("projectViewTabs");
+const projectTabButtons = [...projectViewTabs.querySelectorAll("button")];
+function selectProjectView(showMarkdown, scrollTop) {
+  const view = $("view"), visual = $("projectVisualPanel"), markdown = $("projectMarkdownPanel");
+  if (!visual || !markdown) return;
+  if (!showMarkdown && !markdown.hidden) markdown.dataset.scrollTop = String(view.scrollTop);
+  visual.hidden = showMarkdown;
+  markdown.hidden = !showMarkdown;
+  for (const button of projectTabButtons) {
+    const selected = (button.id === "projectMarkdownTab") === showMarkdown;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
+  if (showMarkdown) {
+    view.scrollTop = scrollTop ?? Number(markdown.dataset.scrollTop || 0);
+    initDocToc();
+  } else {
+    view.scrollTop = 0;
+    if (tocCleanup) { tocCleanup(); tocCleanup = null; }
+  }
+}
+projectViewTabs.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (button && button.getAttribute("aria-selected") !== "true") selectProjectView(button.id === "projectMarkdownTab");
+});
+projectViewTabs.addEventListener("keydown", (event) => {
+  const index = projectTabButtons.indexOf(event.target);
+  if (index < 0) return;
+  const count = projectTabButtons.length;
+  const next = projectTabButtons[{
+    ArrowLeft: (index + count - 1) % count,
+    ArrowRight: (index + 1) % count,
+    Home: 0,
+    End: count - 1,
+  }[event.key]];
+  if (!next) return;
+  event.preventDefault();
+  event.stopPropagation();
+  next.focus();
+  next.click();
+});
+
+let renderRequest = 0;
 async function render(keepScroll) {
+  const request = ++renderRequest;
   const view = $("view");
   const keep = keepScroll ? { y: view.scrollTop } : null;
+  const keepMarkdown = keepScroll && $("projectMarkdownPanel")?.hidden === false;
   let hash = currentHash();
   if (hash === "#quality") {
     const firstArticle = topItems("quality")[0];
@@ -1567,14 +1642,19 @@ async function render(keepScroll) {
   else if (hash === "#quality") html = viewEmptyQuality();
   else if (hash.startsWith("#f=")) html = await viewFile(hash.slice(3));
   else html = await viewGold();
+  if (request !== renderRequest) return;
   if (goldCleanup) { goldCleanup(); goldCleanup = null; }
   view.innerHTML = html;
+  const pairedPage = Boolean($("projectMarkdownPanel"));
+  projectViewTabs.hidden = !pairedPage;
   closeDiagram();
   await renderDiagrams(view);
+  if (request !== renderRequest) return;
+  if (pairedPage) selectProjectView(keepMarkdown, keep?.y);
   view.scrollTop = keep ? keep.y : 0;
   if ($("goldPage")) initGold();
-  else if ($("docLayout")) initDocToc();
-  else if (tocCleanup) { tocCleanup(); tocCleanup = null; }
+  else if (!pairedPage && $("docLayout")) initDocToc();
+  else if (!pairedPage && tocCleanup) { tocCleanup(); tocCleanup = null; }
   view.scrollTop = keep ? keep.y : 0;
   view.classList.remove("enter"); void view.offsetWidth; view.classList.add("enter");
 }
@@ -1711,6 +1791,14 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".theme-wrap")) closeThemePop();
+  const projectLink = e.target.closest("#projectMarkdownPanel a[href^='#f=']");
+  if (projectLink?.getAttribute("href") === "#f=" + encodeURIComponent(currentHash().slice(3))
+      && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    selectProjectView(false);
+    $("projectVisualTab").focus();
+    return;
+  }
   const row = e.target.closest(".g-row.ms .g-left");
   if (!row) return;
   const k = row.parentElement.dataset.ms;
